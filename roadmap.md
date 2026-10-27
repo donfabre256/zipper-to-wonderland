@@ -1,0 +1,2 @@
+- [ ] Add frost, lava, and diamond skins with matching moving photo hardware.
+- [ ] Verify skin selection, partial-release spring, full unlock, and relock.
