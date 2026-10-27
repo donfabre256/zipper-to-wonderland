@@ -217,10 +217,10 @@ export function ZipperLock() {
         ctx.save();
         ctx.lineJoin = "round"; ctx.lineCap = "butt";
         const tp = (off: number) => { ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x + side * off, y) : ctx.moveTo(x + side * off, y))); };
-        tp(-12); ctx.strokeStyle = tapeDark; ctx.lineWidth = 26; ctx.stroke();
-        tp(-12); ctx.strokeStyle = tape; ctx.lineWidth = 20; ctx.stroke();
-        tp(-6); ctx.strokeStyle = "rgba(0,0,0,0.35)"; ctx.lineWidth = 6; ctx.stroke();
-        tp(-19); ctx.setLineDash([3, 3]); ctx.strokeStyle = "rgba(255,255,255,0.4)"; ctx.lineWidth = 1; ctx.stroke();
+        tp(12); ctx.strokeStyle = tapeDark; ctx.lineWidth = 26; ctx.stroke();
+        tp(12); ctx.strokeStyle = tape; ctx.lineWidth = 20; ctx.stroke();
+        tp(4); ctx.strokeStyle = "rgba(0,0,0,0.35)"; ctx.lineWidth = 6; ctx.stroke();
+        tp(19); ctx.setLineDash([3, 3]); ctx.strokeStyle = "rgba(255,255,255,0.4)"; ctx.lineWidth = 1; ctx.stroke();
         ctx.restore();
       }
       // brass teeth
