@@ -2,52 +2,42 @@ import { useEffect, useRef, useState } from "react";
 import { Search, Mic, Palette, Upload, Lock, Phone, MessageCircle, Camera, Music, Map, Settings, Mail, Calendar, Image as ImageIcon, Globe, Cloud, Clock } from "lucide-react";
 import jjk from "@/assets/wall-jjk.jpg";
 import fire from "@/assets/wall-fire.jpg";
+import coverClash from "@/assets/cover-clash.jpg";
+import coverInferno from "@/assets/cover-inferno.jpg";
+import coverCursed from "@/assets/cover-cursed.jpg";
 
-type Wall = { id: string; name: string; src: string; tape: string; tapeDark: string };
+type Wall = { id: string; name: string; src: string; cover: string; tape: string; tapeDark: string; emblem: string; glow: string };
 const WALLS: Wall[] = [
-  { id: "jjk", name: "Cursed Energy", src: jjk, tape: "#7a2230", tapeDark: "#3a0d15" },
-  { id: "fire", name: "Blood Moon", src: fire, tape: "#1f5fd6", tapeDark: "#0c2a66" },
+  { id: "cursed", name: "Cursed Clash", cover: coverCursed, src: jjk, tape: "#2a3fd1", tapeDark: "#0d1660", emblem: "⚡", glow: "#4f7bff" },
+  { id: "inferno", name: "Inferno Moon", cover: coverInferno, src: fire, tape: "#1f6be0", tapeDark: "#0a2a70", emblem: "🔥", glow: "#ff7a1a" },
+  { id: "clash", name: "Blade Rivals", cover: coverClash, src: jjk, tape: "#1a1a1a", tapeDark: "#000000", emblem: "⚡", glow: "#ff3b3b" },
 ];
 
-const SPACING = 13;
+const SPACING = 12;
 const TOP = 46;
 
-function makeFabric() {
-  const c = document.createElement("canvas");
-  c.width = c.height = 96;
-  const g = c.getContext("2d")!;
-  g.fillStyle = "#17171c";
-  g.fillRect(0, 0, 96, 96);
-  const img = g.getImageData(0, 0, 96, 96);
-  for (let i = 0; i < img.data.length; i += 4) {
-    const n = (Math.random() - 0.5) * 22;
-    img.data[i] = img.data[i]! + n; img.data[i + 1] = img.data[i + 1]! + n; img.data[i + 2] = img.data[i + 2]! + n + 2;
-  }
-  g.putImageData(img, 0, 0);
-  g.globalAlpha = 0.18;
-  g.strokeStyle = "#000";
-  for (let i = -96; i < 192; i += 4) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + 96, 96); g.stroke(); }
-  g.strokeStyle = "#3a3a44";
-  for (let i = -96; i < 192; i += 6) { g.beginPath(); g.moveTo(i, 96); g.lineTo(i + 96, 0); g.stroke(); }
-  return c;
-}
-
 function makeTooth(dpr: number) {
-  const w = 24, h = 10;
+  const w = 22, h = 11;
   const c = document.createElement("canvas");
   c.width = w * dpr; c.height = h * dpr;
   const g = c.getContext("2d")!;
   g.scale(dpr, dpr);
   const gr = g.createLinearGradient(0, 0, 0, h);
-  gr.addColorStop(0, "#ffffff"); gr.addColorStop(0.3, "#d8dde4"); gr.addColorStop(0.55, "#8a919c");
-  gr.addColorStop(0.8, "#c9ced6"); gr.addColorStop(1, "#4b505a");
+  gr.addColorStop(0, "#fff4c8"); gr.addColorStop(0.25, "#f1c75b"); gr.addColorStop(0.5, "#b07a1c");
+  gr.addColorStop(0.72, "#e3b04a"); gr.addColorStop(1, "#4d3206");
   g.fillStyle = gr;
+  // scoop shape: flat base on the tape, rounded head pointing toward the center
   g.beginPath();
-  g.roundRect(1, 1, w - 2, h - 2, [2, 5, 5, 2]);
+  g.moveTo(0, 2); g.lineTo(12, 1.5);
+  g.bezierCurveTo(22, 0, 22, h, 12, h - 1.5);
+  g.lineTo(0, h - 2); g.closePath();
   g.fill();
-  g.strokeStyle = "rgba(0,0,0,0.55)"; g.lineWidth = 0.8; g.stroke();
-  g.fillStyle = "rgba(255,255,255,0.8)";
-  g.fillRect(4, 2, w - 10, 1.2);
+  g.strokeStyle = "rgba(50,30,0,0.75)"; g.lineWidth = 0.8; g.stroke();
+  // head dimple + specular
+  const hg = g.createRadialGradient(15, h / 2 - 1, 0.5, 15, h / 2, 5);
+  hg.addColorStop(0, "rgba(255,255,240,0.95)"); hg.addColorStop(1, "rgba(255,255,240,0)");
+  g.fillStyle = hg; g.beginPath(); g.arc(15, h / 2, 5, 0, Math.PI * 2); g.fill();
+  g.fillStyle = "rgba(255,255,255,0.7)"; g.fillRect(2, 2.5, 9, 1);
   return c;
 }
 
@@ -62,9 +52,16 @@ export function ZipperLock() {
   const state = useRef({ p: 0, v: 0, extra: 0, mode: "idle" as "idle" | "drag" | "spring" | "open" | "done", off: 0, lastTooth: 0, lastClick: 0 });
   const audio = useRef<{ ctx: AudioContext; buf: AudioBuffer } | null>(null);
   const tapeRef = useRef<Wall>(WALLS[0]!);
+  const coverImg = useRef<HTMLImageElement | null>(null);
 
-  const wall: Wall = wallIdx < WALLS.length ? WALLS[wallIdx]! : { id: "custom", name: "Custom", src: custom ?? jjk, tape: "#c9a227", tapeDark: "#5a4508" };
+  const wall: Wall = wallIdx < WALLS.length ? WALLS[wallIdx]! : { id: "custom", name: "Custom", src: jjk, cover: custom ?? coverCursed, tape: "#2a2a2a", tapeDark: "#000", emblem: "★", glow: "#f1c75b" };
   tapeRef.current = wall;
+
+  useEffect(() => {
+    const img = new Image();
+    img.src = wall.cover;
+    img.onload = () => { coverImg.current = img; };
+  }, [wall.cover]);
 
   useEffect(() => {
     setNow(new Date());
