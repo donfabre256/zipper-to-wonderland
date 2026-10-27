@@ -383,7 +383,7 @@ export function ZipperLock() {
             <div className="mt-4 grid grid-cols-3 gap-3">
               {WALLS.map((w, i) => (
                 <button key={w.id} onClick={() => { setWallIdx(i); setShowPicker(false); }} className={`overflow-hidden rounded-xl border-2 ${wallIdx === i ? "border-primary" : "border-transparent"}`}>
-                  <img src={w.src} alt={w.name} className="aspect-[9/16] w-full object-cover" />
+                  <img src={w.cover} alt={w.name} className="aspect-[9/16] w-full object-cover" />
                   <div className="py-1 text-xs">{w.name}</div>
                 </button>
               ))}
