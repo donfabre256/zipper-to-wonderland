@@ -132,12 +132,33 @@
   --sidebar-ring: oklch(0.551 0.027 264.364);
 }
 
+:root {
+  --background: oklch(0.12 0.01 280);
+  --foreground: oklch(0.98 0 0);
+  --card: oklch(0.18 0.01 280);
+  --card-foreground: oklch(0.98 0 0);
+  --primary: oklch(0.8 0.14 85);
+  --primary-foreground: oklch(0.15 0 0);
+  --muted-foreground: oklch(0.85 0.01 280);
+  --border: oklch(1 0 0 / 20%);
+  --glass: oklch(1 0 0 / 18%);
+  --scrim: oklch(0 0 0 / 45%);
+}
+
+@theme inline {
+  --color-glass: var(--glass);
+  --color-scrim: var(--scrim);
+  --font-display: "Sora", ui-sans-serif, system-ui;
+  --font-sans: "Sora", ui-sans-serif, system-ui;
+}
+
 @layer base {
   * {
     border-color: var(--color-border);
   }
 
-  body {
+  html, body {
+    overscroll-behavior: none;
     background-color: var(--color-background);
     color: var(--color-foreground);
   }
