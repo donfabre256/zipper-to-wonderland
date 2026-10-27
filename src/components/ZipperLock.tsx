@@ -2,52 +2,42 @@ import { useEffect, useRef, useState } from "react";
 import { Search, Mic, Palette, Upload, Lock, Phone, MessageCircle, Camera, Music, Map, Settings, Mail, Calendar, Image as ImageIcon, Globe, Cloud, Clock } from "lucide-react";
 import jjk from "@/assets/wall-jjk.jpg";
 import fire from "@/assets/wall-fire.jpg";
+import coverClash from "@/assets/cover-clash.jpg";
+import coverInferno from "@/assets/cover-inferno.jpg";
+import coverCursed from "@/assets/cover-cursed.jpg";
 
-type Wall = { id: string; name: string; src: string; tape: string; tapeDark: string };
+type Wall = { id: string; name: string; src: string; cover: string; tape: string; tapeDark: string; emblem: string; glow: string };
 const WALLS: Wall[] = [
-  { id: "jjk", name: "Cursed Energy", src: jjk, tape: "#7a2230", tapeDark: "#3a0d15" },
-  { id: "fire", name: "Blood Moon", src: fire, tape: "#1f5fd6", tapeDark: "#0c2a66" },
+  { id: "cursed", name: "Cursed Clash", cover: coverCursed, src: jjk, tape: "#2a3fd1", tapeDark: "#0d1660", emblem: "⚡", glow: "#4f7bff" },
+  { id: "inferno", name: "Inferno Moon", cover: coverInferno, src: fire, tape: "#1f6be0", tapeDark: "#0a2a70", emblem: "🔥", glow: "#ff7a1a" },
+  { id: "clash", name: "Blade Rivals", cover: coverClash, src: jjk, tape: "#1a1a1a", tapeDark: "#000000", emblem: "⚡", glow: "#ff3b3b" },
 ];
 
-const SPACING = 13;
+const SPACING = 12;
 const TOP = 46;
 
-function makeFabric() {
-  const c = document.createElement("canvas");
-  c.width = c.height = 96;
-  const g = c.getContext("2d")!;
-  g.fillStyle = "#17171c";
-  g.fillRect(0, 0, 96, 96);
-  const img = g.getImageData(0, 0, 96, 96);
-  for (let i = 0; i < img.data.length; i += 4) {
-    const n = (Math.random() - 0.5) * 22;
-    img.data[i] = img.data[i]! + n; img.data[i + 1] = img.data[i + 1]! + n; img.data[i + 2] = img.data[i + 2]! + n + 2;
-  }
-  g.putImageData(img, 0, 0);
-  g.globalAlpha = 0.18;
-  g.strokeStyle = "#000";
-  for (let i = -96; i < 192; i += 4) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + 96, 96); g.stroke(); }
-  g.strokeStyle = "#3a3a44";
-  for (let i = -96; i < 192; i += 6) { g.beginPath(); g.moveTo(i, 96); g.lineTo(i + 96, 0); g.stroke(); }
-  return c;
-}
-
 function makeTooth(dpr: number) {
-  const w = 24, h = 10;
+  const w = 22, h = 11;
   const c = document.createElement("canvas");
   c.width = w * dpr; c.height = h * dpr;
   const g = c.getContext("2d")!;
   g.scale(dpr, dpr);
   const gr = g.createLinearGradient(0, 0, 0, h);
-  gr.addColorStop(0, "#ffffff"); gr.addColorStop(0.3, "#d8dde4"); gr.addColorStop(0.55, "#8a919c");
-  gr.addColorStop(0.8, "#c9ced6"); gr.addColorStop(1, "#4b505a");
+  gr.addColorStop(0, "#fff4c8"); gr.addColorStop(0.25, "#f1c75b"); gr.addColorStop(0.5, "#b07a1c");
+  gr.addColorStop(0.72, "#e3b04a"); gr.addColorStop(1, "#4d3206");
   g.fillStyle = gr;
+  // scoop shape: flat base on the tape, rounded head pointing toward the center
   g.beginPath();
-  g.roundRect(1, 1, w - 2, h - 2, [2, 5, 5, 2]);
+  g.moveTo(0, 2); g.lineTo(12, 1.5);
+  g.bezierCurveTo(22, 0, 22, h, 12, h - 1.5);
+  g.lineTo(0, h - 2); g.closePath();
   g.fill();
-  g.strokeStyle = "rgba(0,0,0,0.55)"; g.lineWidth = 0.8; g.stroke();
-  g.fillStyle = "rgba(255,255,255,0.8)";
-  g.fillRect(4, 2, w - 10, 1.2);
+  g.strokeStyle = "rgba(50,30,0,0.75)"; g.lineWidth = 0.8; g.stroke();
+  // head dimple + specular
+  const hg = g.createRadialGradient(15, h / 2 - 1, 0.5, 15, h / 2, 5);
+  hg.addColorStop(0, "rgba(255,255,240,0.95)"); hg.addColorStop(1, "rgba(255,255,240,0)");
+  g.fillStyle = hg; g.beginPath(); g.arc(15, h / 2, 5, 0, Math.PI * 2); g.fill();
+  g.fillStyle = "rgba(255,255,255,0.7)"; g.fillRect(2, 2.5, 9, 1);
   return c;
 }
 
@@ -62,9 +52,16 @@ export function ZipperLock() {
   const state = useRef({ p: 0, v: 0, extra: 0, mode: "idle" as "idle" | "drag" | "spring" | "open" | "done", off: 0, lastTooth: 0, lastClick: 0 });
   const audio = useRef<{ ctx: AudioContext; buf: AudioBuffer } | null>(null);
   const tapeRef = useRef<Wall>(WALLS[0]!);
+  const coverImg = useRef<HTMLImageElement | null>(null);
 
-  const wall: Wall = wallIdx < WALLS.length ? WALLS[wallIdx]! : { id: "custom", name: "Custom", src: custom ?? jjk, tape: "#c9a227", tapeDark: "#5a4508" };
+  const wall: Wall = wallIdx < WALLS.length ? WALLS[wallIdx]! : { id: "custom", name: "Custom", src: jjk, cover: custom ?? coverCursed, tape: "#2a2a2a", tapeDark: "#000", emblem: "★", glow: "#f1c75b" };
   tapeRef.current = wall;
+
+  useEffect(() => {
+    const img = new Image();
+    img.src = wall.cover;
+    img.onload = () => { coverImg.current = img; };
+  }, [wall.cover]);
 
   useEffect(() => {
     setNow(new Date());
@@ -84,7 +81,6 @@ export function ZipperLock() {
     };
     resize();
     window.addEventListener("resize", resize);
-    const fabric = ctx.createPattern(makeFabric(), "repeat")!;
     const tooth = makeTooth(dpr);
     const s = state.current;
     const range = () => H - TOP - 150;
@@ -181,98 +177,119 @@ export function ZipperLock() {
       if (s.mode === "done") return;
       const cx = W / 2;
       const sY = sliderY();
-      const { tape, tapeDark } = tapeRef.current;
+      const { tape, tapeDark, emblem, glow } = tapeRef.current;
       ctx.globalAlpha = 1 - s.extra * 0.9;
+      const img = coverImg.current;
 
-      const step = 8;
+      const step = 6;
       const edge = (side: -1 | 1) => {
         const pts: [number, number][] = [];
-        for (let y = 0; y <= sY; y += step) pts.push([cx + side * gap(y, sY), y]);
+        for (let y = -10; y <= sY; y += step) pts.push([cx + side * gap(Math.max(0, y), sY), y]);
         pts.push([cx, sY]);
-        pts.push([cx, H]);
+        pts.push([cx, H + 10]);
         return pts;
       };
       for (const side of [-1, 1] as const) {
         const pts = edge(side);
-        // fabric
+        const shift = side * Math.max(0, s.p) * 14 + side * s.extra * W * 0.5;
         ctx.save();
         ctx.beginPath();
         ctx.moveTo(side < 0 ? -10 : W + 10, -10);
-        for (const [x, y] of pts) ctx.lineTo(x + side * -0.5, y);
+        for (const [x, y] of pts) ctx.lineTo(x, y);
         ctx.lineTo(side < 0 ? -10 : W + 10, H + 10);
         ctx.closePath();
-        ctx.shadowColor = "rgba(0,0,0,0.75)"; ctx.shadowBlur = 24; ctx.shadowOffsetX = side * -6;
-        ctx.fillStyle = fabric; ctx.fill();
-        ctx.shadowColor = "transparent";
-        // fold shading
-        const sh = ctx.createLinearGradient(cx, 0, cx + side * -90, 0);
-        sh.addColorStop(0, "rgba(255,255,255,0.08)"); sh.addColorStop(0.3, "rgba(0,0,0,0)"); sh.addColorStop(1, "rgba(0,0,0,0.25)");
-        ctx.fillStyle = sh; ctx.fill();
-        ctx.restore();
-        // tape
         ctx.save();
-        ctx.lineJoin = "round";
-        ctx.beginPath();
-        pts.forEach(([x, y], i) => (i ? ctx.lineTo(x + side * -14, y) : ctx.moveTo(x + side * -14, y)));
-        ctx.strokeStyle = tapeDark; ctx.lineWidth = 30; ctx.stroke();
-        ctx.strokeStyle = tape; ctx.lineWidth = 24; ctx.stroke();
-        ctx.setLineDash([4, 4]); ctx.strokeStyle = "rgba(255,255,255,0.35)"; ctx.lineWidth = 1;
-        ctx.beginPath();
-        pts.forEach(([x, y], i) => (i ? ctx.lineTo(x + side * -24, y) : ctx.moveTo(x + side * -24, y)));
-        ctx.stroke();
+        ctx.shadowColor = "rgba(0,0,0,0.85)"; ctx.shadowBlur = 30; ctx.shadowOffsetX = side * -8;
+        ctx.fillStyle = "#08080c"; ctx.fill();
+        ctx.restore();
+        ctx.clip();
+        if (img) {
+          const sc = Math.max(W / img.width, H / img.height);
+          const iw = img.width * sc, ih = img.height * sc;
+          ctx.drawImage(img, (W - iw) / 2 + shift, (H - ih) / 2, iw, ih);
+        }
+        // fold shading near the seam for depth
+        const sh = ctx.createLinearGradient(cx, 0, cx + side * -110, 0);
+        sh.addColorStop(0, "rgba(0,0,0,0.55)"); sh.addColorStop(0.35, "rgba(0,0,0,0.12)"); sh.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = sh; ctx.fillRect(0, 0, W, H);
+        ctx.restore();
+        // tape with woven texture
+        ctx.save();
+        ctx.lineJoin = "round"; ctx.lineCap = "butt";
+        const tp = (off: number) => { ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x + side * off, y) : ctx.moveTo(x + side * off, y))); };
+        tp(12); ctx.strokeStyle = tapeDark; ctx.lineWidth = 26; ctx.stroke();
+        tp(12); ctx.strokeStyle = tape; ctx.lineWidth = 20; ctx.stroke();
+        tp(4); ctx.strokeStyle = "rgba(0,0,0,0.35)"; ctx.lineWidth = 6; ctx.stroke();
+        tp(19); ctx.setLineDash([3, 3]); ctx.strokeStyle = "rgba(255,255,255,0.4)"; ctx.lineWidth = 1; ctx.stroke();
         ctx.restore();
       }
-      // teeth
+      // brass teeth
       const n = Math.ceil(H / SPACING) + 1;
       for (let i = 0; i < n; i++) {
-        const y = i * SPACING;
+        const y = i * SPACING + (i % 2) * 0;
         const side = i % 2 === 0 ? -1 : 1;
         const g = gap(y, sY);
         const ang = y < sY ? Math.atan2(gap(y - 4, sY) - gap(y + 4, sY), 8) * -side : 0;
-        const x = cx + side * g;
+        const x = cx + side * (g + (g > 0 ? 2 : 0));
         ctx.save();
         ctx.translate(x, y);
         ctx.rotate(ang);
         ctx.scale(-side, 1);
-        // tooth points toward center (left teeth face right)
-        ctx.drawImage(tooth, -18, -5, 24, 10);
+        ctx.shadowColor = "rgba(0,0,0,0.5)"; ctx.shadowBlur = 2; ctx.shadowOffsetY = 1.5;
+        ctx.drawImage(tooth, -16, -5.5, 22, 11);
         ctx.restore();
       }
-      drawSlider(cx, sY);
+      drawSlider(cx, sY, emblem, glow);
       ctx.globalAlpha = 1;
     };
 
     const gold = (x0: number, x1: number) => {
       const g = ctx.createLinearGradient(x0, 0, x1, 0);
-      g.addColorStop(0, "#6b4a0c"); g.addColorStop(0.2, "#e8c25a"); g.addColorStop(0.45, "#fff3c2");
-      g.addColorStop(0.6, "#d9a930"); g.addColorStop(0.85, "#8a5f10"); g.addColorStop(1, "#4a3005");
+      g.addColorStop(0, "#5a3c06"); g.addColorStop(0.18, "#d9a83a"); g.addColorStop(0.42, "#fff1b8");
+      g.addColorStop(0.58, "#e6b445"); g.addColorStop(0.82, "#8a5e0f"); g.addColorStop(1, "#3e2804");
       return g;
     };
-    const drawSlider = (cx: number, y: number) => {
+    const drawSlider = (cx: number, y: number, emblem: string, glow: string) => {
       ctx.save();
-      ctx.shadowColor = "rgba(0,0,0,0.6)"; ctx.shadowBlur = 14; ctx.shadowOffsetY = 6;
-      // body
-      ctx.fillStyle = gold(cx - 26, cx + 26);
+      ctx.shadowColor = "rgba(0,0,0,0.7)"; ctx.shadowBlur = 18; ctx.shadowOffsetY = 8;
+      // body (wide shoulders, tapering)
+      ctx.fillStyle = gold(cx - 30, cx + 30);
       ctx.beginPath();
-      ctx.moveTo(cx - 26, y - 26); ctx.lineTo(cx + 26, y - 26);
-      ctx.lineTo(cx + 18, y + 22); ctx.quadraticCurveTo(cx, y + 30, cx - 18, y + 22);
+      ctx.moveTo(cx - 30, y - 30);
+      ctx.quadraticCurveTo(cx, y - 38, cx + 30, y - 30);
+      ctx.lineTo(cx + 20, y + 20);
+      ctx.quadraticCurveTo(cx, y + 32, cx - 20, y + 20);
       ctx.closePath(); ctx.fill();
       ctx.shadowColor = "transparent";
-      ctx.strokeStyle = "rgba(60,35,0,0.8)"; ctx.lineWidth = 1.2; ctx.stroke();
-      ctx.fillStyle = "rgba(255,255,255,0.35)";
-      ctx.fillRect(cx - 20, y - 23, 40, 3);
-      // tab
-      ctx.fillStyle = gold(cx - 9, cx + 9);
-      ctx.beginPath(); ctx.roundRect(cx - 9, y + 4, 18, 44, 8); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = "rgba(40,20,0,0.6)";
-      ctx.beginPath(); ctx.roundRect(cx - 3, y + 14, 6, 26, 3); ctx.fill();
-      // ring
-      ctx.shadowColor = "rgba(0,0,0,0.6)"; ctx.shadowBlur = 12; ctx.shadowOffsetY = 5;
-      ctx.beginPath(); ctx.arc(cx, y + 72, 22, 0, Math.PI * 2);
-      ctx.strokeStyle = gold(cx - 28, cx + 28); ctx.lineWidth = 10; ctx.stroke();
+      ctx.strokeStyle = "rgba(50,30,0,0.85)"; ctx.lineWidth = 1.2; ctx.stroke();
+      // bevel highlight
+      ctx.beginPath(); ctx.moveTo(cx - 24, y - 29); ctx.quadraticCurveTo(cx, y - 35, cx + 24, y - 29);
+      ctx.strokeStyle = "rgba(255,255,230,0.85)"; ctx.lineWidth = 2; ctx.stroke();
+      // center ridge
+      ctx.fillStyle = gold(cx - 8, cx + 8);
+      ctx.beginPath(); ctx.roundRect(cx - 8, y - 22, 16, 40, 6); ctx.fill();
+      ctx.strokeStyle = "rgba(50,30,0,0.6)"; ctx.lineWidth = 1; ctx.stroke();
+      // hinge
+      ctx.fillStyle = gold(cx - 10, cx + 10);
+      ctx.beginPath(); ctx.roundRect(cx - 10, y + 16, 20, 14, 5); ctx.fill(); ctx.stroke();
+      // pull badge
+      const by = y + 62, r = 26;
+      ctx.shadowColor = glow; ctx.shadowBlur = 22;
+      ctx.beginPath(); ctx.arc(cx, by, r, 0, Math.PI * 2);
+      ctx.fillStyle = gold(cx - r, cx + r); ctx.fill();
       ctx.shadowColor = "transparent";
-      ctx.beginPath(); ctx.arc(cx, y + 72, 22, Math.PI * 1.1, Math.PI * 1.6);
-      ctx.strokeStyle = "rgba(255,250,220,0.85)"; ctx.lineWidth = 2.5; ctx.stroke();
+      ctx.strokeStyle = "rgba(50,30,0,0.8)"; ctx.lineWidth = 1.2; ctx.stroke();
+      ctx.beginPath(); ctx.arc(cx, by, r - 6, 0, Math.PI * 2);
+      const inner = ctx.createRadialGradient(cx - 5, by - 6, 2, cx, by, r);
+      inner.addColorStop(0, "#3a2a10"); inner.addColorStop(1, "#120b02");
+      ctx.fillStyle = inner; ctx.fill();
+      ctx.font = "24px system-ui, 'Apple Color Emoji', 'Segoe UI Emoji'";
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.shadowColor = glow; ctx.shadowBlur = 12;
+      ctx.fillText(emblem, cx, by + 1);
+      ctx.shadowColor = "transparent";
+      ctx.beginPath(); ctx.arc(cx, by, r - 2, Math.PI * 1.05, Math.PI * 1.65);
+      ctx.strokeStyle = "rgba(255,250,220,0.9)"; ctx.lineWidth = 2; ctx.stroke();
       ctx.restore();
     };
 
@@ -366,7 +383,7 @@ export function ZipperLock() {
             <div className="mt-4 grid grid-cols-3 gap-3">
               {WALLS.map((w, i) => (
                 <button key={w.id} onClick={() => { setWallIdx(i); setShowPicker(false); }} className={`overflow-hidden rounded-xl border-2 ${wallIdx === i ? "border-primary" : "border-transparent"}`}>
-                  <img src={w.src} alt={w.name} className="aspect-[9/16] w-full object-cover" />
+                  <img src={w.cover} alt={w.name} className="aspect-[9/16] w-full object-cover" />
                   <div className="py-1 text-xs">{w.name}</div>
                 </button>
               ))}
