@@ -21,7 +21,7 @@ function makeFabric() {
   const img = g.getImageData(0, 0, 96, 96);
   for (let i = 0; i < img.data.length; i += 4) {
     const n = (Math.random() - 0.5) * 22;
-    img.data[i] += n; img.data[i + 1] += n; img.data[i + 2] += n + 2;
+    img.data[i] = img.data[i]! + n; img.data[i + 1] = img.data[i + 1]! + n; img.data[i + 2] = img.data[i + 2]! + n + 2;
   }
   g.putImageData(img, 0, 0);
   g.globalAlpha = 0.18;
@@ -61,9 +61,9 @@ export function ZipperLock() {
   const [progress, setProgress] = useState(0);
   const state = useRef({ p: 0, v: 0, extra: 0, mode: "idle" as "idle" | "drag" | "spring" | "open" | "done", off: 0, lastTooth: 0, lastClick: 0 });
   const audio = useRef<{ ctx: AudioContext; buf: AudioBuffer } | null>(null);
-  const tapeRef = useRef(WALLS[0]);
+  const tapeRef = useRef<Wall>(WALLS[0]!);
 
-  const wall: Wall = wallIdx < WALLS.length ? WALLS[wallIdx] : { id: "custom", name: "Custom", src: custom ?? jjk, tape: "#c9a227", tapeDark: "#5a4508" };
+  const wall: Wall = wallIdx < WALLS.length ? WALLS[wallIdx]! : { id: "custom", name: "Custom", src: custom ?? jjk, tape: "#c9a227", tapeDark: "#5a4508" };
   tapeRef.current = wall;
 
   useEffect(() => {
