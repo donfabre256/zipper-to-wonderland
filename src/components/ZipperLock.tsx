@@ -243,14 +243,17 @@ export function ZipperLock() {
         ctx.save();
         ctx.lineJoin = "round"; ctx.lineCap = "butt";
         const tp = (off: number) => { ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x + side * off, y) : ctx.moveTo(x + side * off, y))); };
-        tp(skin.hardware ? 21 : 12); ctx.strokeStyle = tapeDark; ctx.lineWidth = skin.hardware ? 36 : 26; ctx.stroke();
-        tp(skin.hardware ? 21 : 12); ctx.strokeStyle = tape; ctx.lineWidth = skin.hardware ? 28 : 20; ctx.stroke();
+        tp(skin.hardware ? 16 : 12); ctx.strokeStyle = tapeDark; ctx.lineWidth = skin.hardware ? 28 : 26; ctx.stroke();
+        tp(skin.hardware ? 16 : 12); ctx.strokeStyle = tape; ctx.lineWidth = skin.hardware ? 22 : 20;
+        if (skin.hardware) ctx.globalAlpha *= 0.35;
+        ctx.stroke();
+        if (skin.hardware) ctx.globalAlpha /= 0.35;
         tp(4); ctx.strokeStyle = "rgba(0,0,0,0.35)"; ctx.lineWidth = 6; ctx.stroke();
         tp(19); ctx.setLineDash([3, 3]); ctx.strokeStyle = "rgba(255,255,255,0.4)"; ctx.lineWidth = 1; ctx.stroke();
         ctx.restore();
       }
       // brass teeth
-      const spacing = skin.hardware ? 22 : SPACING;
+      const spacing = SPACING;
       const n = Math.ceil(H / spacing) + 1;
       for (let i = 0; i < n; i++) {
         const y = i * spacing;
@@ -265,7 +268,7 @@ export function ZipperLock() {
         ctx.shadowColor = "rgba(0,0,0,0.5)"; ctx.shadowBlur = 2; ctx.shadowOffsetY = 1.5;
         if (hardware) {
           ctx.shadowColor = glow; ctx.shadowBlur = skin.id === "lava" ? 12 : 3;
-          ctx.drawImage(hardware.tooth, -29, -13, 40, 26);
+          ctx.drawImage(hardware.tooth, -25, -11, 34, 22);
         } else if (!skin.hardware) {
           ctx.drawImage(tooth, -16, -5.5, 22, 11);
         }
