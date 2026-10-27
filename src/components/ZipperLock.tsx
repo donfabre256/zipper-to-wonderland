@@ -5,12 +5,15 @@ import fire from "@/assets/wall-fire.jpg";
 import coverClash from "@/assets/cover-clash.jpg";
 import coverInferno from "@/assets/cover-inferno.jpg";
 import coverCursed from "@/assets/cover-cursed.jpg";
+import { Button } from "@/components/ui/button";
+import { PHOTO_SKINS, type PhotoHardware } from "@/lib/photo-skins";
 
-type Wall = { id: string; name: string; src: string; cover: string; tape: string; tapeDark: string; emblem: string; glow: string };
-const WALLS: Wall[] = [
+type Wall = { id: string; name: string; src: string; cover: string; preview?: string; hardware?: PhotoHardware; tape: string; tapeDark: string; emblem: string; glow: string };
+const WALLS: [Wall, ...Wall[]] = [
   { id: "cursed", name: "Cursed Clash", cover: coverCursed, src: jjk, tape: "#2a3fd1", tapeDark: "#0d1660", emblem: "⚡", glow: "#4f7bff" },
   { id: "inferno", name: "Inferno Moon", cover: coverInferno, src: fire, tape: "#1f6be0", tapeDark: "#0a2a70", emblem: "🔥", glow: "#ff7a1a" },
   { id: "clash", name: "Blade Rivals", cover: coverClash, src: jjk, tape: "#1a1a1a", tapeDark: "#000000", emblem: "⚡", glow: "#ff3b3b" },
+  ...PHOTO_SKINS.map((skin) => ({ ...skin, src: skin.cover })),
 ];
 
 const SPACING = 12;
@@ -20,7 +23,8 @@ function makeTooth(dpr: number) {
   const w = 22, h = 11;
   const c = document.createElement("canvas");
   c.width = w * dpr; c.height = h * dpr;
-  const g = c.getContext("2d")!;
+  const g = c.getContext("2d");
+  if (!g) return c;
   g.scale(dpr, dpr);
   const gr = g.createLinearGradient(0, 0, 0, h);
   gr.addColorStop(0, "#fff4c8"); gr.addColorStop(0.25, "#f1c75b"); gr.addColorStop(0.5, "#b07a1c");
@@ -51,17 +55,32 @@ export function ZipperLock() {
   const [progress, setProgress] = useState(0);
   const state = useRef({ p: 0, v: 0, extra: 0, mode: "idle" as "idle" | "drag" | "spring" | "open" | "done", off: 0, lastTooth: 0, lastClick: 0 });
   const audio = useRef<{ ctx: AudioContext; buf: AudioBuffer } | null>(null);
-  const tapeRef = useRef<Wall>(WALLS[0]!);
+  const tapeRef = useRef<Wall>(WALLS[0]);
   const coverImg = useRef<HTMLImageElement | null>(null);
+  const hardwareImgs = useRef<{ id: string; pull: HTMLImageElement; tooth: HTMLImageElement } | null>(null);
 
-  const wall: Wall = wallIdx < WALLS.length ? WALLS[wallIdx]! : { id: "custom", name: "Custom", src: jjk, cover: custom ?? coverCursed, tape: "#2a2a2a", tapeDark: "#000", emblem: "★", glow: "#f1c75b" };
+  const wall: Wall = wallIdx < WALLS.length ? WALLS[wallIdx] ?? WALLS[0] : { id: "custom", name: "Custom", src: jjk, cover: custom ?? coverCursed, tape: "#2a2a2a", tapeDark: "#000", emblem: "★", glow: "#f1c75b" };
   tapeRef.current = wall;
 
   useEffect(() => {
+    let active = true;
+    coverImg.current = null;
+    hardwareImgs.current = null;
     const img = new Image();
+    img.onload = () => { if (active) coverImg.current = img; };
     img.src = wall.cover;
-    img.onload = () => { coverImg.current = img; };
-  }, [wall.cover]);
+    if (wall.hardware) {
+      const pull = new Image(), tooth = new Image();
+      const ready = () => {
+        if (active && pull.complete && pull.naturalWidth && tooth.complete && tooth.naturalWidth) {
+          hardwareImgs.current = { id: wall.id, pull, tooth };
+        }
+      };
+      pull.onload = ready; tooth.onload = ready;
+      pull.src = wall.hardware.pull; tooth.src = wall.hardware.tooth;
+    }
+    return () => { active = false; };
+  }, [wall.cover, wall.id, wall.hardware]);
 
   useEffect(() => {
     setNow(new Date());
@@ -70,8 +89,10 @@ export function ZipperLock() {
   }, []);
 
   useEffect(() => {
-    const cv = canvasRef.current!;
-    const ctx = cv.getContext("2d")!;
+    const cv = canvasRef.current;
+    if (!cv) return;
+    const ctx = cv.getContext("2d");
+    if (!ctx) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     let W = 0, H = 0;
     const resize = () => {
@@ -82,6 +103,8 @@ export function ZipperLock() {
     resize();
     window.addEventListener("resize", resize);
     const tooth = makeTooth(dpr);
+    const tokens = getComputedStyle(document.documentElement);
+    const color = (value: string) => value.startsWith("--") ? tokens.getPropertyValue(value).trim() : value;
     const s = state.current;
     const range = () => H - TOP - 150;
     const sliderY = () => TOP + s.p * range();
@@ -106,7 +129,7 @@ export function ZipperLock() {
       src.start();
     };
     const toothTick = () => {
-      const idx = Math.floor(sliderY() / SPACING);
+      const idx = Math.floor(sliderY() / (tapeRef.current.hardware ? 22 : SPACING));
       if (idx !== s.lastTooth) {
         click();
         if (idx % 2 === 0 && navigator.vibrate) navigator.vibrate(4);
@@ -177,7 +200,10 @@ export function ZipperLock() {
       if (s.mode === "done") return;
       const cx = W / 2;
       const sY = sliderY();
-      const { tape, tapeDark, emblem, glow } = tapeRef.current;
+      const skin = tapeRef.current;
+      const tape = color(skin.tape), tapeDark = color(skin.tapeDark), glow = color(skin.glow);
+      const { emblem } = skin;
+      const hardware = hardwareImgs.current?.id === skin.id ? hardwareImgs.current : null;
       ctx.globalAlpha = 1 - s.extra * 0.9;
       const img = coverImg.current;
 
@@ -217,16 +243,20 @@ export function ZipperLock() {
         ctx.save();
         ctx.lineJoin = "round"; ctx.lineCap = "butt";
         const tp = (off: number) => { ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x + side * off, y) : ctx.moveTo(x + side * off, y))); };
-        tp(12); ctx.strokeStyle = tapeDark; ctx.lineWidth = 26; ctx.stroke();
-        tp(12); ctx.strokeStyle = tape; ctx.lineWidth = 20; ctx.stroke();
+        tp(skin.hardware ? 16 : 12); ctx.strokeStyle = tapeDark; ctx.lineWidth = skin.hardware ? 28 : 26; ctx.stroke();
+        tp(skin.hardware ? 16 : 12); ctx.strokeStyle = tape; ctx.lineWidth = skin.hardware ? 22 : 20;
+        if (skin.hardware) ctx.globalAlpha *= 0.35;
+        ctx.stroke();
+        if (skin.hardware) ctx.globalAlpha /= 0.35;
         tp(4); ctx.strokeStyle = "rgba(0,0,0,0.35)"; ctx.lineWidth = 6; ctx.stroke();
         tp(19); ctx.setLineDash([3, 3]); ctx.strokeStyle = "rgba(255,255,255,0.4)"; ctx.lineWidth = 1; ctx.stroke();
         ctx.restore();
       }
       // brass teeth
-      const n = Math.ceil(H / SPACING) + 1;
+      const spacing = SPACING;
+      const n = Math.ceil(H / spacing) + 1;
       for (let i = 0; i < n; i++) {
-        const y = i * SPACING + (i % 2) * 0;
+        const y = i * spacing;
         const side = i % 2 === 0 ? -1 : 1;
         const g = gap(y, sY);
         const ang = y < sY ? Math.atan2(gap(y - 4, sY) - gap(y + 4, sY), 8) * -side : 0;
@@ -236,10 +266,23 @@ export function ZipperLock() {
         ctx.rotate(ang);
         ctx.scale(-side, 1);
         ctx.shadowColor = "rgba(0,0,0,0.5)"; ctx.shadowBlur = 2; ctx.shadowOffsetY = 1.5;
-        ctx.drawImage(tooth, -16, -5.5, 22, 11);
+        if (hardware) {
+          ctx.shadowColor = glow; ctx.shadowBlur = skin.id === "lava" ? 12 : 3;
+          ctx.drawImage(hardware.tooth, -25, -11, 34, 22);
+        } else if (!skin.hardware) {
+          ctx.drawImage(tooth, -16, -5.5, 22, 11);
+        }
         ctx.restore();
       }
-      drawSlider(cx, sY, emblem, glow);
+      if (hardware) {
+        ctx.save();
+        ctx.shadowColor = glow; ctx.shadowBlur = skin.id === "lava" ? 22 : 8;
+        const height = 150, width = height * hardware.pull.naturalWidth / hardware.pull.naturalHeight;
+        ctx.drawImage(hardware.pull, cx - width / 2, sY - 27, width, height);
+        ctx.restore();
+      } else if (!skin.hardware) {
+        drawSlider(cx, sY, emblem, glow);
+      }
       ctx.globalAlpha = 1;
     };
 
@@ -326,7 +369,7 @@ export function ZipperLock() {
   const apps = [Phone, MessageCircle, Camera, Music, Map, Mail, Calendar, ImageIcon, Globe, Cloud, Clock, Settings];
 
   return (
-    <div className="fixed inset-0 overflow-hidden bg-background select-none touch-none">
+    <div data-skin={wall.id} data-progress={progress.toFixed(3)} className="fixed inset-0 overflow-hidden bg-background select-none touch-none">
       <img src={wall.src} alt="" className="absolute inset-0 h-full w-full object-cover" />
 
       {/* lock info */}
@@ -347,9 +390,9 @@ export function ZipperLock() {
         <div className="absolute inset-0 flex flex-col animate-in fade-in zoom-in-95 duration-500 bg-scrim px-6 pt-[max(env(safe-area-inset-top),2rem)] pb-8 text-foreground">
           <div className="flex items-center justify-between text-sm font-semibold">
             <span>{time}</span>
-            <button onClick={relock} className="flex items-center gap-1 rounded-full bg-glass px-3 py-1.5 backdrop-blur-md">
+            <Button variant="ghost" onClick={relock} className="flex items-center gap-1 rounded-full bg-glass px-3 py-1.5 backdrop-blur-md">
               <Lock className="h-4 w-4" /> Lock
-            </button>
+            </Button>
           </div>
           <div className="mt-6 flex items-center gap-3 rounded-full bg-glass px-4 py-3 backdrop-blur-md">
             <Search className="h-5 w-5 text-muted-foreground" />
@@ -368,28 +411,28 @@ export function ZipperLock() {
         </div>
       )}
 
-      <canvas ref={canvasRef} className={`absolute inset-0 ${unlocked ? "pointer-events-none" : ""}`} />
+      <canvas aria-label={`${wall.name} draggable zipper`} ref={canvasRef} className={`absolute inset-0 ${unlocked ? "pointer-events-none" : "cursor-grab active:cursor-grabbing"}`} />
 
       {!unlocked && (
-        <button aria-label="Change wallpaper" onClick={() => setShowPicker(true)} className="absolute right-4 bottom-[max(env(safe-area-inset-bottom),1.25rem)] flex h-11 w-11 items-center justify-center rounded-full bg-glass text-foreground backdrop-blur-md">
+        <Button variant="ghost" size="icon" aria-label="Change wallpaper" onClick={() => setShowPicker(true)} className="absolute right-4 bottom-[max(env(safe-area-inset-bottom),1.25rem)] flex h-11 w-11 items-center justify-center rounded-full bg-glass text-foreground backdrop-blur-md">
           <Palette className="h-5 w-5" />
-        </button>
+        </Button>
       )}
 
       {showPicker && (
         <div className="absolute inset-0 z-10 flex items-end bg-scrim" onClick={() => setShowPicker(false)}>
-          <div className="w-full rounded-t-3xl bg-card p-5 pb-8 text-card-foreground animate-in slide-in-from-bottom" onClick={(e) => e.stopPropagation()}>
-            <h2 className="font-display text-lg font-bold">Wallpaper</h2>
+          <div role="dialog" aria-label="Skins pack" className="max-h-[85dvh] w-full overflow-y-auto overscroll-contain rounded-t-3xl bg-card p-5 pb-8 text-card-foreground animate-in slide-in-from-bottom touch-pan-y" onClick={(e) => e.stopPropagation()}>
+            <h2 className="font-display text-lg font-bold">Skins pack</h2>
             <div className="mt-4 grid grid-cols-3 gap-3">
               {WALLS.map((w, i) => (
-                <button key={w.id} onClick={() => { setWallIdx(i); setShowPicker(false); }} className={`overflow-hidden rounded-xl border-2 ${wallIdx === i ? "border-primary" : "border-transparent"}`}>
-                  <img src={w.cover} alt={w.name} className="aspect-[9/16] w-full object-cover" />
-                  <div className="py-1 text-xs">{w.name}</div>
-                </button>
+                <Button variant="ghost" aria-label={w.name} aria-pressed={wallIdx === i} key={w.id} onClick={() => { relock(); setWallIdx(i); setShowPicker(false); }} className={`h-auto min-w-0 flex-col gap-0 overflow-hidden rounded-lg border-2 p-0 ${wallIdx === i ? "border-primary" : "border-transparent"}`}>
+                  <img src={w.preview ?? w.cover} alt="" className="aspect-[3/4] max-h-48 w-full object-cover" />
+                  <div className="w-full whitespace-normal py-2 text-center text-xs">{w.name}</div>
+                </Button>
               ))}
               <label className={`flex cursor-pointer flex-col overflow-hidden rounded-xl border-2 ${wallIdx === WALLS.length ? "border-primary" : "border-dashed border-border"}`}>
-                {custom ? <img src={custom} alt="Custom" className="aspect-[9/16] w-full object-cover" /> : (
-                  <div className="flex aspect-[9/16] w-full flex-col items-center justify-center gap-2 text-muted-foreground"><Upload className="h-6 w-6" /><span className="text-xs">Upload</span></div>
+                {custom ? <img src={custom} alt="Custom" className="aspect-[3/4] max-h-48 w-full object-cover" /> : (
+                  <div className="flex aspect-[3/4] max-h-48 w-full flex-col items-center justify-center gap-2 text-muted-foreground"><Upload className="h-6 w-6" /><span className="text-xs">Upload</span></div>
                 )}
                 <div className="py-1 text-center text-xs">Custom</div>
                 <input type="file" accept="image/*" className="hidden" onChange={(e) => onFile(e.target.files?.[0])} />

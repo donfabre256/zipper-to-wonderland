@@ -8,3 +8,5 @@
 > Commits you push to the connected branch sync back to Lovable and show up in
 > the editor, so keep the branch in a working state.
 <!-- LOVABLE:END -->
+
+- Photo zipper skins separate fabric from extracted transparent puller/teeth sprites, rendered by the shared Canvas interaction so the original photo hardware moves without a baked-in duplicate.
