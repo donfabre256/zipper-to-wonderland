@@ -1,0 +1,10 @@
+{
+  "name": "Zipper Lock Screen",
+  "short_name": "Zipper Lock",
+  "start_url": "/",
+  "display": "fullscreen",
+  "orientation": "portrait",
+  "background_color": "#0b0b0f",
+  "theme_color": "#0b0b0f",
+  "icons": [{ "src": "/favicon.ico", "sizes": "64x64", "type": "image/x-icon" }]
+}
