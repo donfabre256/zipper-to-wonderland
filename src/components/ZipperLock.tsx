@@ -81,7 +81,6 @@ export function ZipperLock() {
     };
     resize();
     window.addEventListener("resize", resize);
-    const fabric = ctx.createPattern(makeFabric(), "repeat")!;
     const tooth = makeTooth(dpr);
     const s = state.current;
     const range = () => H - TOP - 150;
@@ -178,98 +177,119 @@ export function ZipperLock() {
       if (s.mode === "done") return;
       const cx = W / 2;
       const sY = sliderY();
-      const { tape, tapeDark } = tapeRef.current;
+      const { tape, tapeDark, emblem, glow } = tapeRef.current;
       ctx.globalAlpha = 1 - s.extra * 0.9;
+      const img = coverImg.current;
 
-      const step = 8;
+      const step = 6;
       const edge = (side: -1 | 1) => {
         const pts: [number, number][] = [];
-        for (let y = 0; y <= sY; y += step) pts.push([cx + side * gap(y, sY), y]);
+        for (let y = -10; y <= sY; y += step) pts.push([cx + side * gap(Math.max(0, y), sY), y]);
         pts.push([cx, sY]);
-        pts.push([cx, H]);
+        pts.push([cx, H + 10]);
         return pts;
       };
       for (const side of [-1, 1] as const) {
         const pts = edge(side);
-        // fabric
+        const shift = side * Math.max(0, s.p) * 14 + side * s.extra * W * 0.5;
         ctx.save();
         ctx.beginPath();
         ctx.moveTo(side < 0 ? -10 : W + 10, -10);
-        for (const [x, y] of pts) ctx.lineTo(x + side * -0.5, y);
+        for (const [x, y] of pts) ctx.lineTo(x, y);
         ctx.lineTo(side < 0 ? -10 : W + 10, H + 10);
         ctx.closePath();
-        ctx.shadowColor = "rgba(0,0,0,0.75)"; ctx.shadowBlur = 24; ctx.shadowOffsetX = side * -6;
-        ctx.fillStyle = fabric; ctx.fill();
-        ctx.shadowColor = "transparent";
-        // fold shading
-        const sh = ctx.createLinearGradient(cx, 0, cx + side * -90, 0);
-        sh.addColorStop(0, "rgba(255,255,255,0.08)"); sh.addColorStop(0.3, "rgba(0,0,0,0)"); sh.addColorStop(1, "rgba(0,0,0,0.25)");
-        ctx.fillStyle = sh; ctx.fill();
-        ctx.restore();
-        // tape
         ctx.save();
-        ctx.lineJoin = "round";
-        ctx.beginPath();
-        pts.forEach(([x, y], i) => (i ? ctx.lineTo(x + side * -14, y) : ctx.moveTo(x + side * -14, y)));
-        ctx.strokeStyle = tapeDark; ctx.lineWidth = 30; ctx.stroke();
-        ctx.strokeStyle = tape; ctx.lineWidth = 24; ctx.stroke();
-        ctx.setLineDash([4, 4]); ctx.strokeStyle = "rgba(255,255,255,0.35)"; ctx.lineWidth = 1;
-        ctx.beginPath();
-        pts.forEach(([x, y], i) => (i ? ctx.lineTo(x + side * -24, y) : ctx.moveTo(x + side * -24, y)));
-        ctx.stroke();
+        ctx.shadowColor = "rgba(0,0,0,0.85)"; ctx.shadowBlur = 30; ctx.shadowOffsetX = side * -8;
+        ctx.fillStyle = "#08080c"; ctx.fill();
+        ctx.restore();
+        ctx.clip();
+        if (img) {
+          const sc = Math.max(W / img.width, H / img.height);
+          const iw = img.width * sc, ih = img.height * sc;
+          ctx.drawImage(img, (W - iw) / 2 + shift, (H - ih) / 2, iw, ih);
+        }
+        // fold shading near the seam for depth
+        const sh = ctx.createLinearGradient(cx, 0, cx + side * -110, 0);
+        sh.addColorStop(0, "rgba(0,0,0,0.55)"); sh.addColorStop(0.35, "rgba(0,0,0,0.12)"); sh.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = sh; ctx.fillRect(0, 0, W, H);
+        ctx.restore();
+        // tape with woven texture
+        ctx.save();
+        ctx.lineJoin = "round"; ctx.lineCap = "butt";
+        const tp = (off: number) => { ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x + side * off, y) : ctx.moveTo(x + side * off, y))); };
+        tp(-12); ctx.strokeStyle = tapeDark; ctx.lineWidth = 26; ctx.stroke();
+        tp(-12); ctx.strokeStyle = tape; ctx.lineWidth = 20; ctx.stroke();
+        tp(-6); ctx.strokeStyle = "rgba(0,0,0,0.35)"; ctx.lineWidth = 6; ctx.stroke();
+        tp(-19); ctx.setLineDash([3, 3]); ctx.strokeStyle = "rgba(255,255,255,0.4)"; ctx.lineWidth = 1; ctx.stroke();
         ctx.restore();
       }
-      // teeth
+      // brass teeth
       const n = Math.ceil(H / SPACING) + 1;
       for (let i = 0; i < n; i++) {
-        const y = i * SPACING;
+        const y = i * SPACING + (i % 2) * 0;
         const side = i % 2 === 0 ? -1 : 1;
         const g = gap(y, sY);
         const ang = y < sY ? Math.atan2(gap(y - 4, sY) - gap(y + 4, sY), 8) * -side : 0;
-        const x = cx + side * g;
+        const x = cx + side * (g + (g > 0 ? 2 : 0));
         ctx.save();
         ctx.translate(x, y);
         ctx.rotate(ang);
         ctx.scale(-side, 1);
-        // tooth points toward center (left teeth face right)
-        ctx.drawImage(tooth, -18, -5, 24, 10);
+        ctx.shadowColor = "rgba(0,0,0,0.5)"; ctx.shadowBlur = 2; ctx.shadowOffsetY = 1.5;
+        ctx.drawImage(tooth, -16, -5.5, 22, 11);
         ctx.restore();
       }
-      drawSlider(cx, sY);
+      drawSlider(cx, sY, emblem, glow);
       ctx.globalAlpha = 1;
     };
 
     const gold = (x0: number, x1: number) => {
       const g = ctx.createLinearGradient(x0, 0, x1, 0);
-      g.addColorStop(0, "#6b4a0c"); g.addColorStop(0.2, "#e8c25a"); g.addColorStop(0.45, "#fff3c2");
-      g.addColorStop(0.6, "#d9a930"); g.addColorStop(0.85, "#8a5f10"); g.addColorStop(1, "#4a3005");
+      g.addColorStop(0, "#5a3c06"); g.addColorStop(0.18, "#d9a83a"); g.addColorStop(0.42, "#fff1b8");
+      g.addColorStop(0.58, "#e6b445"); g.addColorStop(0.82, "#8a5e0f"); g.addColorStop(1, "#3e2804");
       return g;
     };
-    const drawSlider = (cx: number, y: number) => {
+    const drawSlider = (cx: number, y: number, emblem: string, glow: string) => {
       ctx.save();
-      ctx.shadowColor = "rgba(0,0,0,0.6)"; ctx.shadowBlur = 14; ctx.shadowOffsetY = 6;
-      // body
-      ctx.fillStyle = gold(cx - 26, cx + 26);
+      ctx.shadowColor = "rgba(0,0,0,0.7)"; ctx.shadowBlur = 18; ctx.shadowOffsetY = 8;
+      // body (wide shoulders, tapering)
+      ctx.fillStyle = gold(cx - 30, cx + 30);
       ctx.beginPath();
-      ctx.moveTo(cx - 26, y - 26); ctx.lineTo(cx + 26, y - 26);
-      ctx.lineTo(cx + 18, y + 22); ctx.quadraticCurveTo(cx, y + 30, cx - 18, y + 22);
+      ctx.moveTo(cx - 30, y - 30);
+      ctx.quadraticCurveTo(cx, y - 38, cx + 30, y - 30);
+      ctx.lineTo(cx + 20, y + 20);
+      ctx.quadraticCurveTo(cx, y + 32, cx - 20, y + 20);
       ctx.closePath(); ctx.fill();
       ctx.shadowColor = "transparent";
-      ctx.strokeStyle = "rgba(60,35,0,0.8)"; ctx.lineWidth = 1.2; ctx.stroke();
-      ctx.fillStyle = "rgba(255,255,255,0.35)";
-      ctx.fillRect(cx - 20, y - 23, 40, 3);
-      // tab
-      ctx.fillStyle = gold(cx - 9, cx + 9);
-      ctx.beginPath(); ctx.roundRect(cx - 9, y + 4, 18, 44, 8); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = "rgba(40,20,0,0.6)";
-      ctx.beginPath(); ctx.roundRect(cx - 3, y + 14, 6, 26, 3); ctx.fill();
-      // ring
-      ctx.shadowColor = "rgba(0,0,0,0.6)"; ctx.shadowBlur = 12; ctx.shadowOffsetY = 5;
-      ctx.beginPath(); ctx.arc(cx, y + 72, 22, 0, Math.PI * 2);
-      ctx.strokeStyle = gold(cx - 28, cx + 28); ctx.lineWidth = 10; ctx.stroke();
+      ctx.strokeStyle = "rgba(50,30,0,0.85)"; ctx.lineWidth = 1.2; ctx.stroke();
+      // bevel highlight
+      ctx.beginPath(); ctx.moveTo(cx - 24, y - 29); ctx.quadraticCurveTo(cx, y - 35, cx + 24, y - 29);
+      ctx.strokeStyle = "rgba(255,255,230,0.85)"; ctx.lineWidth = 2; ctx.stroke();
+      // center ridge
+      ctx.fillStyle = gold(cx - 8, cx + 8);
+      ctx.beginPath(); ctx.roundRect(cx - 8, y - 22, 16, 40, 6); ctx.fill();
+      ctx.strokeStyle = "rgba(50,30,0,0.6)"; ctx.lineWidth = 1; ctx.stroke();
+      // hinge
+      ctx.fillStyle = gold(cx - 10, cx + 10);
+      ctx.beginPath(); ctx.roundRect(cx - 10, y + 16, 20, 14, 5); ctx.fill(); ctx.stroke();
+      // pull badge
+      const by = y + 62, r = 26;
+      ctx.shadowColor = glow; ctx.shadowBlur = 22;
+      ctx.beginPath(); ctx.arc(cx, by, r, 0, Math.PI * 2);
+      ctx.fillStyle = gold(cx - r, cx + r); ctx.fill();
       ctx.shadowColor = "transparent";
-      ctx.beginPath(); ctx.arc(cx, y + 72, 22, Math.PI * 1.1, Math.PI * 1.6);
-      ctx.strokeStyle = "rgba(255,250,220,0.85)"; ctx.lineWidth = 2.5; ctx.stroke();
+      ctx.strokeStyle = "rgba(50,30,0,0.8)"; ctx.lineWidth = 1.2; ctx.stroke();
+      ctx.beginPath(); ctx.arc(cx, by, r - 6, 0, Math.PI * 2);
+      const inner = ctx.createRadialGradient(cx - 5, by - 6, 2, cx, by, r);
+      inner.addColorStop(0, "#3a2a10"); inner.addColorStop(1, "#120b02");
+      ctx.fillStyle = inner; ctx.fill();
+      ctx.font = "24px system-ui, 'Apple Color Emoji', 'Segoe UI Emoji'";
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.shadowColor = glow; ctx.shadowBlur = 12;
+      ctx.fillText(emblem, cx, by + 1);
+      ctx.shadowColor = "transparent";
+      ctx.beginPath(); ctx.arc(cx, by, r - 2, Math.PI * 1.05, Math.PI * 1.65);
+      ctx.strokeStyle = "rgba(255,250,220,0.9)"; ctx.lineWidth = 2; ctx.stroke();
       ctx.restore();
     };
 
