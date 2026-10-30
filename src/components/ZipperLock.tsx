@@ -7,6 +7,7 @@ import coverInferno from "@/assets/cover-inferno.jpg";
 import coverCursed from "@/assets/cover-cursed.jpg";
 import { Button } from "@/components/ui/button";
 import { PHOTO_SKINS, type PhotoHardware } from "@/lib/photo-skins";
+import { progressAtPointer, releaseMode, ZIPPER_TOP } from "@/lib/zipper-motion";
 
 type Wall = { id: string; name: string; src: string; cover: string; preview?: string; hardware?: PhotoHardware; tape: string; tapeDark: string; emblem: string; glow: string };
 const WALLS: [Wall, ...Wall[]] = [
@@ -17,7 +18,7 @@ const WALLS: [Wall, ...Wall[]] = [
 ];
 
 const SPACING = 12;
-const TOP = 46;
+const TOP = ZIPPER_TOP;
 
 function makeTooth(dpr: number) {
   const w = 22, h = 11;
@@ -58,24 +59,29 @@ export function ZipperLock() {
   const tapeRef = useRef<Wall>(WALLS[0]);
   const coverImg = useRef<HTMLImageElement | null>(null);
   const hardwareImgs = useRef<{ id: string; pull: HTMLImageElement; tooth: HTMLImageElement } | null>(null);
+  const needsDraw = useRef(true);
 
   const wall: Wall = wallIdx < WALLS.length ? WALLS[wallIdx] ?? WALLS[0] : { id: "custom", name: "Custom", src: jjk, cover: custom ?? coverCursed, tape: "#2a2a2a", tapeDark: "#000", emblem: "★", glow: "#f1c75b" };
   tapeRef.current = wall;
 
   useEffect(() => {
     let active = true;
+    needsDraw.current = true;
     coverImg.current = null;
     hardwareImgs.current = null;
     const img = new Image();
-    img.onload = () => { if (active) coverImg.current = img; };
+    img.decoding = "async";
+    img.onload = () => { if (active) { coverImg.current = img; needsDraw.current = true; } };
     img.src = wall.cover;
     if (wall.hardware) {
       const pull = new Image(), tooth = new Image();
       const ready = () => {
         if (active && pull.complete && pull.naturalWidth && tooth.complete && tooth.naturalWidth) {
           hardwareImgs.current = { id: wall.id, pull, tooth };
+          needsDraw.current = true;
         }
       };
+      pull.decoding = "async"; tooth.decoding = "async";
       pull.onload = ready; tooth.onload = ready;
       pull.src = wall.hardware.pull; tooth.src = wall.hardware.tooth;
     }
@@ -96,9 +102,11 @@ export function ZipperLock() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     let W = 0, H = 0;
     const resize = () => {
-      W = window.innerWidth; H = window.innerHeight;
+      const bounds = cv.parentElement?.getBoundingClientRect();
+      W = bounds?.width ?? window.innerWidth; H = bounds?.height ?? window.innerHeight;
       cv.width = W * dpr; cv.height = H * dpr;
       cv.style.width = W + "px"; cv.style.height = H + "px";
+      needsDraw.current = true;
     };
     resize();
     window.addEventListener("resize", resize);
@@ -106,7 +114,7 @@ export function ZipperLock() {
     const tokens = getComputedStyle(document.documentElement);
     const color = (value: string) => value.startsWith("--") ? tokens.getPropertyValue(value).trim() : value;
     const s = state.current;
-    const range = () => H - TOP - 150;
+    const range = () => Math.max(1, H - TOP - 150);
     const sliderY = () => TOP + s.p * range();
 
     const gap = (y: number, sY: number) => {
@@ -149,33 +157,41 @@ export function ZipperLock() {
       } catch { /* no audio */ }
     };
 
+    let activePointer: number | null = null;
     const down = (e: PointerEvent) => {
+      if (!e.isPrimary || activePointer !== null) return;
       if (s.mode === "open" || s.mode === "done") return;
       const sY = sliderY();
-      const dx = e.clientX - W / 2, dy = e.clientY - (sY + 50);
+      const bounds = cv.getBoundingClientRect();
+      const localY = e.clientY - bounds.top;
+      const dx = e.clientX - bounds.left - W / 2, dy = localY - (sY + 50);
       if (Math.hypot(dx, dy) > 75) return;
       ensureAudio();
-      if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
-        document.documentElement.requestFullscreen().catch(() => {});
-      }
-      s.mode = "drag"; s.v = 0; s.off = e.clientY - sY;
+      e.preventDefault();
+      activePointer = e.pointerId;
+      s.mode = "drag"; s.v = 0; s.off = localY - sY;
       cv.setPointerCapture(e.pointerId);
     };
     const move = (e: PointerEvent) => {
-      if (s.mode !== "drag") return;
-      const target = Math.min(1, Math.max(0, (e.clientY - s.off - TOP) / range()));
-      s.p += (target - s.p) * 0.6;
+      if (s.mode !== "drag" || e.pointerId !== activePointer) return;
+      e.preventDefault();
+      s.p = progressAtPointer(e.clientY - cv.getBoundingClientRect().top, s.off, H);
+      needsDraw.current = true;
       toothTick();
     };
-    const up = () => {
-      if (s.mode !== "drag") return;
-      s.mode = s.p >= 0.8 ? "open" : "spring";
+    const up = (e: PointerEvent) => {
+      if (s.mode !== "drag" || e.pointerId !== activePointer) return;
+      if (e.type === "pointerup") move(e);
+      s.mode = releaseMode(s.p, e.type !== "pointerup");
+      activePointer = null;
+      if (cv.hasPointerCapture(e.pointerId)) cv.releasePointerCapture(e.pointerId);
       if (s.mode === "open" && navigator.vibrate) navigator.vibrate([10, 30, 20]);
     };
     cv.addEventListener("pointerdown", down);
     cv.addEventListener("pointermove", move);
     cv.addEventListener("pointerup", up);
     cv.addEventListener("pointercancel", up);
+    cv.addEventListener("lostpointercapture", up);
 
     let raf = 0, last = performance.now(), lastP = -1;
     const frame = (t: number) => {
@@ -190,7 +206,9 @@ export function ZipperLock() {
         else { s.p = 1; s.extra = Math.min(1, s.extra + dt * 2.2); if (s.extra >= 1) { s.mode = "done"; setUnlocked(true); } }
       }
       if (Math.abs(s.p - lastP) > 0.002) { lastP = s.p; setProgress(s.p); }
-      draw();
+      if (needsDraw.current || s.mode === "drag" || s.mode === "spring" || s.mode === "open") {
+        draw(); needsDraw.current = false;
+      }
       raf = requestAnimationFrame(frame);
     };
 
@@ -236,7 +254,7 @@ export function ZipperLock() {
         }
         // fold shading near the seam for depth
         const sh = ctx.createLinearGradient(cx, 0, cx + side * -110, 0);
-        sh.addColorStop(0, "rgba(0,0,0,0.55)"); sh.addColorStop(0.35, "rgba(0,0,0,0.12)"); sh.addColorStop(1, "rgba(0,0,0,0)");
+        sh.addColorStop(0, "rgba(0,0,0,0.22)"); sh.addColorStop(0.35, "rgba(0,0,0,0.04)"); sh.addColorStop(1, "rgba(0,0,0,0)");
         ctx.fillStyle = sh; ctx.fillRect(0, 0, W, H);
         ctx.restore();
         // tape with woven texture
@@ -267,7 +285,7 @@ export function ZipperLock() {
         ctx.scale(-side, 1);
         ctx.shadowColor = "rgba(0,0,0,0.5)"; ctx.shadowBlur = 2; ctx.shadowOffsetY = 1.5;
         if (hardware) {
-          ctx.shadowColor = glow; ctx.shadowBlur = skin.id === "lava" ? 12 : 3;
+          ctx.shadowColor = glow; ctx.shadowBlur = skin.id === "lava" ? 8 : 0;
           ctx.drawImage(hardware.tooth, -25, -11, 34, 22);
         } else if (!skin.hardware) {
           ctx.drawImage(tooth, -16, -5.5, 22, 11);
@@ -277,7 +295,7 @@ export function ZipperLock() {
       if (hardware) {
         ctx.save();
         ctx.shadowColor = glow; ctx.shadowBlur = skin.id === "lava" ? 22 : 8;
-        const height = 150, width = height * hardware.pull.naturalWidth / hardware.pull.naturalHeight;
+        const height = skin.hardware?.height ?? 150, width = height * hardware.pull.naturalWidth / hardware.pull.naturalHeight;
         ctx.drawImage(hardware.pull, cx - width / 2, sY - 27, width, height);
         ctx.restore();
       } else if (!skin.hardware) {
@@ -344,12 +362,14 @@ export function ZipperLock() {
       cv.removeEventListener("pointermove", move);
       cv.removeEventListener("pointerup", up);
       cv.removeEventListener("pointercancel", up);
+      cv.removeEventListener("lostpointercapture", up);
     };
   }, []);
 
   const relock = () => {
     const s = state.current;
     Object.assign(s, { p: 0, v: 0, extra: 0, mode: "idle" });
+    needsDraw.current = true;
     setProgress(0);
     setUnlocked(false);
   };
@@ -411,7 +431,7 @@ export function ZipperLock() {
         </div>
       )}
 
-      <canvas aria-label={`${wall.name} draggable zipper`} ref={canvasRef} className={`absolute inset-0 ${unlocked ? "pointer-events-none" : "cursor-grab active:cursor-grabbing"}`} />
+      <canvas aria-label={`${wall.name} draggable zipper`} ref={canvasRef} className={`absolute inset-0 touch-none ${unlocked ? "pointer-events-none" : "cursor-grab active:cursor-grabbing"}`} />
 
       {!unlocked && (
         <Button variant="ghost" size="icon" aria-label="Change wallpaper" onClick={() => setShowPicker(true)} className="absolute right-4 bottom-[max(env(safe-area-inset-bottom),1.25rem)] flex h-11 w-11 items-center justify-center rounded-full bg-glass text-foreground backdrop-blur-md">
@@ -426,7 +446,7 @@ export function ZipperLock() {
             <div className="mt-4 grid grid-cols-3 gap-3">
               {WALLS.map((w, i) => (
                 <Button variant="ghost" aria-label={w.name} aria-pressed={wallIdx === i} key={w.id} onClick={() => { relock(); setWallIdx(i); setShowPicker(false); }} className={`h-auto min-w-0 flex-col gap-0 overflow-hidden rounded-lg border-2 p-0 ${wallIdx === i ? "border-primary" : "border-transparent"}`}>
-                  <img src={w.preview ?? w.cover} alt="" className="aspect-[3/4] max-h-48 w-full object-cover" />
+                  <img src={w.preview ?? w.cover} alt="" loading="lazy" decoding="async" width={120} height={160} className="aspect-[3/4] max-h-48 w-full object-cover" />
                   <div className="w-full whitespace-normal py-2 text-center text-xs">{w.name}</div>
                 </Button>
               ))}

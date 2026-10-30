@@ -22,7 +22,11 @@ describe("screenshot skin pack", () => {
     for (const id of ids) {
       const skin = PHOTO_SKINS.find((entry) => entry.id === id);
       expect(skin, id).toBeDefined();
-      expect(skin?.cover, id).toContain(`skin-${id}.jpg`);
+      expect(skin?.cover, id).toContain(`skin-${id}.webp`);
+      expect(skin?.hardware?.pull, id).toContain(`${id}-pull.webp`);
+      expect(skin?.hardware?.tooth, id).toContain(`${id}-tooth.webp`);
+      expect(skin?.preview, id).toContain(`${id}-preview.webp`);
+      expect(skin?.preview, id).not.toBe(skin?.cover);
     }
     expect(new Set(PHOTO_SKINS.map((s) => s.id)).size).toBe(PHOTO_SKINS.length);
   });

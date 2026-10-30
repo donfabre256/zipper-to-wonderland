@@ -10,3 +10,5 @@
 <!-- LOVABLE:END -->
 
 - Photo zipper skins separate fabric from extracted transparent puller/teeth sprites, rendered by the shared Canvas interaction so the original photo hardware moves without a baked-in duplicate.
+- Screenshot skin packs use WebP fabric, separate transparent WebP hardware, and small lazy-loaded previews; only the selected full-resolution skin loads to keep Android downloads and memory bounded.
+- Pointer tracking and release thresholds live in the tested zipper-motion module; dragging follows pointer coordinates directly while easing applies only after release.
