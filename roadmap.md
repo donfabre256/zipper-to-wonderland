@@ -1,3 +1,6 @@
 - [x] Add frost, lava, and diamond skins with matching moving photo hardware.
 - [x] Verify skin selection, partial-release spring, full unlock, and relock.
 - [x] Add 20 screenshot skins (luxury gems + themed) cropped from uploads, no paid image generation.
+- [ ] Extract each of the 20 photographed zippers and brighten its fabric without paid image generation.
+- [ ] Optimize the 20 skins and thumbnails for Android loading.
+- [ ] Make dragging track the finger directly and verify spring-back, unlock, and all skin selections.
