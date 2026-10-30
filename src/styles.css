@@ -172,3 +172,66 @@
     color: var(--color-foreground);
   }
 }
+
+:root {
+  --zip-pearl-silk-tape: #e8e4f0;
+  --zip-pearl-silk-tapeDark: #b8b0c8;
+  --zip-pearl-silk-glow: #ffffff;
+  --zip-velvet-gold-tape: #1a1a1a;
+  --zip-velvet-gold-tapeDark: #000000;
+  --zip-velvet-gold-glow: #f1c75b;
+  --zip-rose-gold-tape: #e8a8b8;
+  --zip-rose-gold-tapeDark: #a86078;
+  --zip-rose-gold-glow: #ffd0dc;
+  --zip-leather-silver-tape: #222226;
+  --zip-leather-silver-tapeDark: #000000;
+  --zip-leather-silver-glow: #c0c0c0;
+  --zip-emerald-tape: #0a3a28;
+  --zip-emerald-tapeDark: #041a10;
+  --zip-emerald-glow: #2ee88a;
+  --zip-sapphire-tape: #0a2a5a;
+  --zip-sapphire-tapeDark: #04122a;
+  --zip-sapphire-glow: #3a8aff;
+  --zip-ruby-tape: #5a0a12;
+  --zip-ruby-tapeDark: #2a0408;
+  --zip-ruby-glow: #ff3a4a;
+  --zip-amethyst-tape: #3a1a5a;
+  --zip-amethyst-tapeDark: #1a0a2a;
+  --zip-amethyst-glow: #a86aff;
+  --zip-onyx-tape: #151518;
+  --zip-onyx-tapeDark: #000000;
+  --zip-onyx-glow: #e8e8ff;
+  --zip-pearl-white-tape: #f0ece4;
+  --zip-pearl-white-tapeDark: #c8c0b0;
+  --zip-pearl-white-glow: #ffffff;
+  --zip-candy-tape: #ff6ad5;
+  --zip-candy-tapeDark: #a03080;
+  --zip-candy-glow: #ffe66a;
+  --zip-fire-dragon-tape: #6a1008;
+  --zip-fire-dragon-tapeDark: #2a0502;
+  --zip-fire-dragon-glow: #ff5a1a;
+  --zip-ice-dragon-tape: #4a7a9a;
+  --zip-ice-dragon-tapeDark: #1a3a4a;
+  --zip-ice-dragon-glow: #9adfff;
+  --zip-lightning-tape: #0a1a3a;
+  --zip-lightning-tapeDark: #040a1a;
+  --zip-lightning-glow: #4adfff;
+  --zip-blood-drip-tape: #3a0508;
+  --zip-blood-drip-tapeDark: #180204;
+  --zip-blood-drip-glow: #ff1a2a;
+  --zip-toxic-slime-tape: #1a4a08;
+  --zip-toxic-slime-tapeDark: #0a2204;
+  --zip-toxic-slime-glow: #6aff1a;
+  --zip-gold-bar-tape: #8a6a1a;
+  --zip-gold-bar-tapeDark: #3a2a08;
+  --zip-gold-bar-glow: #ffd75a;
+  --zip-silver-bullet-tape: #4a4a52;
+  --zip-silver-bullet-tapeDark: #1a1a20;
+  --zip-silver-bullet-glow: #d0d0e0;
+  --zip-monogram-tape: #6a5a3a;
+  --zip-monogram-tapeDark: #2a2210;
+  --zip-monogram-glow: #d4b88a;
+  --zip-streetwear-tape: #a01020;
+  --zip-streetwear-tapeDark: #500810;
+  --zip-streetwear-glow: #ffffff;
+}
