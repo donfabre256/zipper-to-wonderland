@@ -15,6 +15,7 @@ import android.widget.LinearLayout;
 
 public class MainActivity extends Activity {
     private WebView web;
+    private UnityAdsBridge ads;
     private android.webkit.ValueCallback<Uri[]> fileCallback;
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -49,7 +50,14 @@ public class MainActivity extends Activity {
             }
         });
         layout.addView(web, new LinearLayout.LayoutParams(-1, 0, 1));
+        LinearLayout bannerHost = new LinearLayout(this);
+        bannerHost.setGravity(android.view.Gravity.CENTER);
+        bannerHost.setVisibility(android.view.View.GONE);
+        layout.addView(bannerHost, new LinearLayout.LayoutParams(-1, -2));
+        ads = new UnityAdsBridge(this, web, bannerHost);
+        web.addJavascriptInterface(ads, "AndroidBridge");
         setContentView(layout);
+        ads.initialize();
         web.loadUrl(BuildConfig.APP_URL);
     }
     static void configure(WebView view) {
@@ -71,8 +79,11 @@ public class MainActivity extends Activity {
         }
     }
     @Override protected void onDestroy() {
+        if (ads != null) ads.destroy();
         if (fileCallback != null) fileCallback.onReceiveValue(null);
         if (web != null) web.destroy();
         super.onDestroy();
     }
+    @Override protected void onResume() { super.onResume(); if (ads != null) ads.onResume(); }
+    @Override protected void onStop() { if (ads != null) ads.onStop(); super.onStop(); }
 }
