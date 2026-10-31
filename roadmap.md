@@ -4,6 +4,6 @@
 - [x] Extract each of the 20 photographed zippers and brighten its fabric without paid image generation.
 - [x] Optimize the 20 skins and thumbnails for Android loading.
 - [x] Make dragging track the finger directly and verify spring-back, unlock, and all skin selections.
-- [ ] Add sponsored placements and tested 24-hour rewarded skin access.
-- [ ] Add Android lock screen configuration and GitHub APK workflow.
-- [ ] Verify ad flow, persistent countdown, and expiry.
+- [x] Add sponsored placements and tested 24-hour rewarded skin access.
+- [x] Add Android lock screen configuration and GitHub APK workflow.
+- [x] Verify ad flow, persistent countdown, and expiry.
