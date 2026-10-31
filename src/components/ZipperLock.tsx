@@ -488,7 +488,7 @@ export function ZipperLock() {
           </div>
         </div>
       )}
-      {rewardIndex !== null && <RewardedSkinAd key={rewardIndex} name={WALLS[rewardIndex]?.name ?? "Custom"}
+      {rewardIndex !== null && <RewardedSkinAd key={rewardIndex} skinId={WALLS[rewardIndex]?.id ?? "custom"} name={WALLS[rewardIndex]?.name ?? "Custom"}
         onClose={() => setRewardIndex(null)} onClaim={() => {
           if (!access.unlock(WALLS[rewardIndex]?.id ?? "custom")) return false;
           relock(); setWallIdx(rewardIndex); setShowPicker(false); setRewardIndex(null); return true;

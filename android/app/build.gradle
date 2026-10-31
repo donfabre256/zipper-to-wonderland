@@ -8,6 +8,7 @@ android {
         targetSdk 35
         versionCode 1
         versionName '1.0'
+        buildConfigField 'boolean', 'UNITY_ADS_TEST_MODE', providers.gradleProperty('unityAdsTestMode').orElse('true').get() == 'false' ? 'false' : 'true'
         def hostedUrl = System.getenv('ZIPPER_APP_URL') ?: 'https://zipper-to-wonderland.lovable.app'
         if (!(hostedUrl ==~ /https:\/\/[a-zA-Z0-9.-]+\/?/)) throw new GradleException('ZIPPER_APP_URL must be an HTTPS origin')
         buildConfigField 'String', 'APP_URL', '"' + hostedUrl + '"'
@@ -15,3 +16,4 @@ android {
     buildFeatures { buildConfig true }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
+dependencies { implementation 'com.unity3d.ads:unity-ads:4.12.5' }
