@@ -105,8 +105,9 @@ public final class UnityAdsBridge implements IUnityAdsInitializationListener {
                     activity.runOnUiThread(() -> { if (banner == view) { bannerLoading = false; bannerHost.setVisibility(android.view.View.VISIBLE); } });
                 }
                 @Override public void onBannerClick(BannerView view) {}
+                @Override public void onBannerShown(BannerView view) {}
                 @Override public void onBannerLeftApplication(BannerView view) {}
-                @Override public void onBannerError(BannerView view, BannerErrorInfo error) {
+                @Override public void onBannerFailedToLoad(BannerView view, BannerErrorInfo error) {
                     activity.runOnUiThread(() -> { if (banner == view) { bannerLoading = false; bannerHost.setVisibility(android.view.View.GONE); } });
                 }
             });
