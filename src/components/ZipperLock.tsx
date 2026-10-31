@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { Search, Mic, Palette, Upload, Lock, Phone, MessageCircle, Camera, Music, Map, Settings, Mail, Calendar, Image as ImageIcon, Globe, Cloud, Clock } from "lucide-react";
 import jjk from "@/assets/wall-jjk.jpg";
 import fire from "@/assets/wall-fire.jpg";
@@ -8,6 +8,10 @@ import coverCursed from "@/assets/cover-cursed.jpg";
 import { Button } from "@/components/ui/button";
 import { PHOTO_SKINS, type PhotoHardware } from "@/lib/photo-skins";
 import { progressAtPointer, releaseMode, ZIPPER_TOP } from "@/lib/zipper-motion";
+import { useSkinAccess } from "@/hooks/use-skin-access";
+import { canUseSkin, countdown } from "@/lib/skin-access";
+import { SkinAd } from "@/components/SkinAds";
+import { RewardedSkinAd } from "@/components/RewardedSkinAd";
 
 type Wall = { id: string; name: string; src: string; cover: string; preview?: string; hardware?: PhotoHardware; tape: string; tapeDark: string; emblem: string; glow: string };
 const WALLS: [Wall, ...Wall[]] = [
@@ -54,6 +58,8 @@ export function ZipperLock() {
   const [showPicker, setShowPicker] = useState(false);
   const [now, setNow] = useState<Date | null>(null);
   const [progress, setProgress] = useState(0);
+  const access = useSkinAccess();
+  const [rewardIndex, setRewardIndex] = useState<number | null>(null);
   const state = useRef({ p: 0, v: 0, extra: 0, mode: "idle" as "idle" | "drag" | "spring" | "open" | "done", off: 0, lastTooth: 0, lastClick: 0 });
   const audio = useRef<{ ctx: AudioContext; buf: AudioBuffer } | null>(null);
   const tapeRef = useRef<Wall>(WALLS[0]);
@@ -63,6 +69,13 @@ export function ZipperLock() {
 
   const wall: Wall = wallIdx < WALLS.length ? WALLS[wallIdx] ?? WALLS[0] : { id: "custom", name: "Custom", src: jjk, cover: custom ?? coverCursed, tape: "#2a2a2a", tapeDark: "#000", emblem: "★", glow: "#f1c75b" };
   tapeRef.current = wall;
+
+  useEffect(() => {
+    if (!access.ready || canUseSkin(wallIdx, wall.id, access.grants, access.clock)) return;
+    Object.assign(state.current, { p: 0, v: 0, extra: 0, mode: "idle" });
+    needsDraw.current = true;
+    setProgress(0); setUnlocked(false); setWallIdx(0);
+  }, [access.ready, access.clock, access.grants, wallIdx, wall.id]);
 
   useEffect(() => {
     let active = true;
@@ -378,8 +391,9 @@ export function ZipperLock() {
     if (!f) return;
     if (custom) URL.revokeObjectURL(custom);
     setCustom(URL.createObjectURL(f));
-    setWallIdx(WALLS.length);
-    setShowPicker(false);
+    if (canUseSkin(WALLS.length, "custom", access.grants, access.clock)) {
+      relock(); setWallIdx(WALLS.length); setShowPicker(false);
+    } else { setRewardIndex(WALLS.length); }
   };
 
   const info = Math.min(1, Math.max(0, (progress - 0.08) * 3));
@@ -443,24 +457,42 @@ export function ZipperLock() {
         <div className="absolute inset-0 z-10 flex items-end bg-scrim" onClick={() => setShowPicker(false)}>
           <div role="dialog" aria-label="Skins pack" className="max-h-[85dvh] w-full overflow-y-auto overscroll-contain rounded-t-3xl bg-card p-5 pb-8 text-card-foreground animate-in slide-in-from-bottom touch-pan-y" onClick={(e) => e.stopPropagation()}>
             <h2 className="font-display text-lg font-bold">Skins pack</h2>
+            <SkinAd banner />
             <div className="mt-4 grid grid-cols-3 gap-3">
               {WALLS.map((w, i) => (
-                <Button variant="ghost" aria-label={w.name} aria-pressed={wallIdx === i} key={w.id} onClick={() => { relock(); setWallIdx(i); setShowPicker(false); }} className={`h-auto min-w-0 flex-col gap-0 overflow-hidden rounded-lg border-2 p-0 ${wallIdx === i ? "border-primary" : "border-transparent"}`}>
+                <Fragment key={w.id}>
+                {i === 4 && <SkinAd />}
+                <Button variant="ghost" aria-label={w.name} aria-pressed={wallIdx === i} onClick={() => {
+                  if (!canUseSkin(i, w.id, access.grants, access.clock)) { setRewardIndex(i); return; }
+                  relock(); setWallIdx(i); setShowPicker(false);
+                }} className={`h-auto min-w-0 flex-col gap-0 overflow-hidden rounded-lg border-2 p-0 ${wallIdx === i ? "border-primary" : "border-transparent"}`}>
                   <img src={w.preview ?? w.cover} alt="" loading="lazy" decoding="async" width={120} height={160} className="aspect-[3/4] max-h-48 w-full object-cover" />
-                  <div className="w-full whitespace-normal py-2 text-center text-xs">{w.name}</div>
+                  <div className="w-full whitespace-normal px-1 py-2 text-center text-xs">{w.name}
+                    <span className="mt-1 flex min-h-4 items-center justify-center gap-1 text-[10px] text-primary">
+                      {i < 3 ? "Free" : canUseSkin(i, w.id, access.grants, access.clock)
+                        ? <><Clock className="h-3 w-3" /><span className="tabular-nums">{countdown(access.grants[w.id] ?? 0, access.clock)}</span></>
+                        : <><Lock className="h-3 w-3" />Watch ad · 24h</>}
+                    </span>
+                  </div>
                 </Button>
+                </Fragment>
               ))}
               <label className={`flex cursor-pointer flex-col overflow-hidden rounded-xl border-2 ${wallIdx === WALLS.length ? "border-primary" : "border-dashed border-border"}`}>
                 {custom ? <img src={custom} alt="Custom" className="aspect-[3/4] max-h-48 w-full object-cover" /> : (
                   <div className="flex aspect-[3/4] max-h-48 w-full flex-col items-center justify-center gap-2 text-muted-foreground"><Upload className="h-6 w-6" /><span className="text-xs">Upload</span></div>
                 )}
-                <div className="py-1 text-center text-xs">Custom</div>
+                <div className="py-1 text-center text-xs">Custom<span className="block text-[10px] text-primary">{canUseSkin(WALLS.length, "custom", access.grants, access.clock) ? countdown(access.grants.custom ?? 0, access.clock) : "Watch ad · 24h"}</span></div>
                 <input type="file" accept="image/*" className="hidden" onChange={(e) => onFile(e.target.files?.[0])} />
               </label>
             </div>
           </div>
         </div>
       )}
+      {rewardIndex !== null && <RewardedSkinAd key={rewardIndex} name={WALLS[rewardIndex]?.name ?? "Custom"}
+        onClose={() => setRewardIndex(null)} onClaim={() => {
+          if (!access.unlock(WALLS[rewardIndex]?.id ?? "custom")) return false;
+          relock(); setWallIdx(rewardIndex); setShowPicker(false); setRewardIndex(null); return true;
+        }} />}
     </div>
   );
 }
