@@ -481,7 +481,7 @@ export function ZipperLock() {
                 {custom ? <img src={custom} alt="Custom" className="aspect-[3/4] max-h-48 w-full object-cover" /> : (
                   <div className="flex aspect-[3/4] max-h-48 w-full flex-col items-center justify-center gap-2 text-muted-foreground"><Upload className="h-6 w-6" /><span className="text-xs">Upload</span></div>
                 )}
-                <div className="py-1 text-center text-xs">Custom<span className="block text-[10px] text-primary">{canUseSkin(WALLS.length, "custom", access.grants, access.clock) ? countdown(access.grants.custom ?? 0, access.clock) : "Watch ad · 24h"}</span></div>
+                <div className="py-1 text-center text-xs">Custom<span className="block text-[10px] text-primary">{canUseSkin(WALLS.length, "custom", access.grants, access.clock) ? countdown(access.grants["custom"] ?? 0, access.clock) : "Watch ad · 24h"}</span></div>
                 <input type="file" accept="image/*" className="hidden" onChange={(e) => onFile(e.target.files?.[0])} />
               </label>
             </div>

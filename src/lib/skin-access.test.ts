@@ -7,7 +7,7 @@ describe("skin monetization rules", () => {
   });
   it("grants only the rewarded skin for exactly 24 hours", () => {
     const grants = grantSkin({}, "frost", 1000);
-    expect(grants.frost).toBe(86_401_000);
+    expect(grants["frost"]).toBe(86_401_000);
     expect(canUseSkin(3, "frost", grants, 86_400_999)).toBe(true);
     expect(canUseSkin(3, "frost", grants, 86_401_000)).toBe(false);
     expect(canUseSkin(4, "lava", grants, 1001)).toBe(false);
