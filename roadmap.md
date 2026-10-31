@@ -7,5 +7,6 @@
 - [x] Add sponsored placements and tested 24-hour rewarded skin access.
 - [x] Add Android lock screen configuration and GitHub APK workflow.
 - [x] Verify ad flow, persistent countdown, and expiry.
-- [ ] Connect Unity rewarded ads and native banners with safe web fallback.
-- [ ] Verify reward callbacks, web flow, and Android compilation where available.
+- [x] Connect Unity rewarded ads and native banners with safe web fallback.
+- [x] Verify reward callbacks, web flow, saved access, and Java compilation against Unity 4.12.5.
+- [ ] Run full GitHub APK compilation/lint and real-device test ads (requires GitHub workflow execution and Android device).
