@@ -11,3 +11,4 @@
 - [x] Verify reward callbacks, web flow, saved access, and Java compilation against Unity 4.12.5.
 - [ ] Run full GitHub APK compilation/lint and real-device test ads (requires GitHub workflow execution and Android device).
 - [x] Keep 3D zipper smooth on phones while dragging, following the finger
+- [x] Bolder zipper depth and shadows on phone

@@ -293,6 +293,11 @@ export function ZipperLock() {
         ctx.save();
         ctx.lineJoin = "round"; ctx.lineCap = "butt";
         const tp = (off: number) => { ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x + side * off, y) : ctx.moveTo(x + side * off, y))); };
+        // whole zipper band casts a wide shadow onto the fabric (layered, blur-free)
+        for (const [o, a, w] of [[10, 0.18, 56], [6, 0.25, 44], [3, 0.35, 34]] as const) {
+          ctx.save(); ctx.translate(side * o * 0.5, o);
+          tp(16); ctx.strokeStyle = `rgba(0,0,0,${a})`; ctx.lineWidth = w; ctx.stroke(); ctx.restore();
+        }
         tp(skin.hardware ? 16 : 12); ctx.strokeStyle = tapeDark; ctx.lineWidth = skin.hardware ? 28 : 26; ctx.stroke();
         tp(skin.hardware ? 16 : 12); ctx.strokeStyle = tape; ctx.lineWidth = skin.hardware ? 22 : 20;
         if (skin.hardware) ctx.globalAlpha *= 0.35;
@@ -325,8 +330,8 @@ export function ZipperLock() {
         const sideImg = hardware ? hardware.side : !skin.hardware ? toothSide : null;
         if (sideImg) {
           const [sx, sy, sw, shh] = hardware ? [-25, -11, 34, 22] : [-16, -5.5, 22, 11];
-          ctx.globalAlpha *= 0.35; ctx.drawImage(sideImg, sx - side * 3, sy + 6, sw, shh); ctx.globalAlpha /= 0.35;
-          for (let k = 3; k >= 1; k--) ctx.drawImage(sideImg, sx - side * k * 0.5, sy + k, sw, shh);
+          ctx.globalAlpha *= 0.5; ctx.drawImage(sideImg, sx - side * 5, sy + 9, sw, shh); ctx.globalAlpha /= 0.5;
+          for (let k = 5; k >= 1; k--) ctx.drawImage(sideImg, sx - side * k * 0.6, sy + k * 0.9, sw, shh);
         }
         if (hardware) {
           if (skin.id === "lava") { ctx.shadowColor = glow; ctx.shadowBlur = 8; ctx.shadowOffsetX = ctx.shadowOffsetY = 0; }
@@ -339,7 +344,7 @@ export function ZipperLock() {
       if (hardware) {
         ctx.save();
         // cast shadow so the slider floats above the fabric
-        ctx.shadowColor = "rgba(0,0,0,0.85)"; ctx.shadowBlur = 24; ctx.shadowOffsetY = 18; ctx.shadowOffsetX = 8;
+        ctx.shadowColor = "rgba(0,0,0,0.95)"; ctx.shadowBlur = 28; ctx.shadowOffsetY = 26; ctx.shadowOffsetX = 12;
         const height = skin.hardware?.height ?? 150, width = height * hardware.pull.naturalWidth / hardware.pull.naturalHeight;
         ctx.drawImage(hardware.pull, cx - width / 2, sY - 27, width, height);
         if (skin.id === "lava") {
@@ -361,7 +366,7 @@ export function ZipperLock() {
     };
     const drawSlider = (cx: number, y: number, emblem: string, glow: string) => {
       ctx.save();
-      ctx.shadowColor = "rgba(0,0,0,0.85)"; ctx.shadowBlur = 24; ctx.shadowOffsetY = 18; ctx.shadowOffsetX = 8;
+      ctx.shadowColor = "rgba(0,0,0,0.95)"; ctx.shadowBlur = 28; ctx.shadowOffsetY = 26; ctx.shadowOffsetX = 12;
       // body (wide shoulders, tapering)
       ctx.fillStyle = gold(cx - 30, cx + 30);
       ctx.beginPath();
