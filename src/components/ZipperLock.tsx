@@ -306,7 +306,7 @@ export function ZipperLock() {
         ctx.translate(x, y);
         ctx.rotate(ang);
         ctx.scale(-side, 1);
-        ctx.shadowColor = "rgba(0,0,0,0.65)"; ctx.shadowBlur = 3; ctx.shadowOffsetY = 3; ctx.shadowOffsetX = side * 1.5;
+        ctx.shadowColor = "rgba(0,0,0,0.45)"; ctx.shadowBlur = 0; ctx.shadowOffsetY = 2.5; ctx.shadowOffsetX = side * 1.5;
         if (hardware) {
           if (skin.id === "lava") { ctx.shadowColor = glow; ctx.shadowBlur = 8; ctx.shadowOffsetX = ctx.shadowOffsetY = 0; }
           ctx.drawImage(hardware.tooth, -25, -11, 34, 22);
