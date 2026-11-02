@@ -47,6 +47,12 @@ function makeTooth(dpr: number) {
   hg.addColorStop(0, "rgba(255,255,240,0.95)"); hg.addColorStop(1, "rgba(255,255,240,0)");
   g.fillStyle = hg; g.beginPath(); g.arc(15, h / 2, 5, 0, Math.PI * 2); g.fill();
   g.fillStyle = "rgba(255,255,255,0.7)"; g.fillRect(2, 2.5, 9, 1);
+  // bevel: lit top edge, shaded underside, crisp specular glint
+  g.beginPath(); g.moveTo(1, 2.4); g.lineTo(12, 1.9); g.bezierCurveTo(18, 1.2, 20, 3, 20.5, 4.5);
+  g.strokeStyle = "rgba(255,255,235,0.9)"; g.lineWidth = 0.9; g.stroke();
+  g.beginPath(); g.moveTo(1, h - 2.4); g.lineTo(12, h - 1.9); g.bezierCurveTo(18, h - 1.2, 20, h - 3, 20.5, h - 4.5);
+  g.strokeStyle = "rgba(30,15,0,0.85)"; g.lineWidth = 1.1; g.stroke();
+  g.fillStyle = "rgba(255,255,255,0.95)"; g.beginPath(); g.ellipse(16, 3.6, 2.2, 0.8, -0.2, 0, Math.PI * 2); g.fill();
   return c;
 }
 
@@ -280,6 +286,10 @@ export function ZipperLock() {
         ctx.stroke();
         if (skin.hardware) ctx.globalAlpha /= 0.35;
         tp(4); ctx.strokeStyle = "rgba(0,0,0,0.35)"; ctx.lineWidth = 6; ctx.stroke();
+        // seam depth: recessed groove beside the teeth and a raised lit edge on the fabric
+        tp(1); ctx.strokeStyle = "rgba(0,0,0,0.55)"; ctx.lineWidth = 3; ctx.stroke();
+        tp(30); ctx.strokeStyle = "rgba(0,0,0,0.45)"; ctx.lineWidth = 4; ctx.stroke();
+        tp(32.5); ctx.strokeStyle = "rgba(255,255,255,0.18)"; ctx.lineWidth = 1.2; ctx.stroke();
         tp(19); ctx.setLineDash([3, 3]); ctx.strokeStyle = "rgba(255,255,255,0.4)"; ctx.lineWidth = 1; ctx.stroke();
         ctx.restore();
       }
@@ -296,9 +306,9 @@ export function ZipperLock() {
         ctx.translate(x, y);
         ctx.rotate(ang);
         ctx.scale(-side, 1);
-        ctx.shadowColor = "rgba(0,0,0,0.5)"; ctx.shadowBlur = 2; ctx.shadowOffsetY = 1.5;
+        ctx.shadowColor = "rgba(0,0,0,0.45)"; ctx.shadowBlur = 0; ctx.shadowOffsetY = 2.5; ctx.shadowOffsetX = side * 1.5;
         if (hardware) {
-          ctx.shadowColor = glow; ctx.shadowBlur = skin.id === "lava" ? 8 : 0;
+          if (skin.id === "lava") { ctx.shadowColor = glow; ctx.shadowBlur = 8; ctx.shadowOffsetX = ctx.shadowOffsetY = 0; }
           ctx.drawImage(hardware.tooth, -25, -11, 34, 22);
         } else if (!skin.hardware) {
           ctx.drawImage(tooth, -16, -5.5, 22, 11);
@@ -307,9 +317,14 @@ export function ZipperLock() {
       }
       if (hardware) {
         ctx.save();
-        ctx.shadowColor = glow; ctx.shadowBlur = skin.id === "lava" ? 22 : 8;
+        // cast shadow so the slider floats above the fabric
+        ctx.shadowColor = "rgba(0,0,0,0.75)"; ctx.shadowBlur = 20; ctx.shadowOffsetY = 12; ctx.shadowOffsetX = 4;
         const height = skin.hardware?.height ?? 150, width = height * hardware.pull.naturalWidth / hardware.pull.naturalHeight;
         ctx.drawImage(hardware.pull, cx - width / 2, sY - 27, width, height);
+        if (skin.id === "lava") {
+          ctx.shadowColor = glow; ctx.shadowBlur = 22; ctx.shadowOffsetX = ctx.shadowOffsetY = 0;
+          ctx.globalAlpha *= 0.5; ctx.drawImage(hardware.pull, cx - width / 2, sY - 27, width, height);
+        }
         ctx.restore();
       } else if (!skin.hardware) {
         drawSlider(cx, sY, emblem, glow);
@@ -325,7 +340,7 @@ export function ZipperLock() {
     };
     const drawSlider = (cx: number, y: number, emblem: string, glow: string) => {
       ctx.save();
-      ctx.shadowColor = "rgba(0,0,0,0.7)"; ctx.shadowBlur = 18; ctx.shadowOffsetY = 8;
+      ctx.shadowColor = "rgba(0,0,0,0.8)"; ctx.shadowBlur = 22; ctx.shadowOffsetY = 12; ctx.shadowOffsetX = 4;
       // body (wide shoulders, tapering)
       ctx.fillStyle = gold(cx - 30, cx + 30);
       ctx.beginPath();
@@ -336,6 +351,14 @@ export function ZipperLock() {
       ctx.closePath(); ctx.fill();
       ctx.shadowColor = "transparent";
       ctx.strokeStyle = "rgba(50,30,0,0.85)"; ctx.lineWidth = 1.2; ctx.stroke();
+      // vertical depth shading + specular streak reflecting the light
+      ctx.save(); ctx.clip();
+      const vd = ctx.createLinearGradient(0, y - 36, 0, y + 30);
+      vd.addColorStop(0, "rgba(255,255,240,0.35)"); vd.addColorStop(0.45, "rgba(0,0,0,0)"); vd.addColorStop(1, "rgba(0,0,0,0.45)");
+      ctx.fillStyle = vd; ctx.fillRect(cx - 32, y - 40, 64, 74);
+      ctx.fillStyle = "rgba(255,255,255,0.55)";
+      ctx.beginPath(); ctx.moveTo(cx - 18, y - 30); ctx.lineTo(cx - 10, y - 30); ctx.lineTo(cx - 16, y + 18); ctx.lineTo(cx - 20, y + 16); ctx.closePath(); ctx.fill();
+      ctx.restore();
       // bevel highlight
       ctx.beginPath(); ctx.moveTo(cx - 24, y - 29); ctx.quadraticCurveTo(cx, y - 35, cx + 24, y - 29);
       ctx.strokeStyle = "rgba(255,255,230,0.85)"; ctx.lineWidth = 2; ctx.stroke();
@@ -348,10 +371,15 @@ export function ZipperLock() {
       ctx.beginPath(); ctx.roundRect(cx - 10, y + 16, 20, 14, 5); ctx.fill(); ctx.stroke();
       // pull badge
       const by = y + 62, r = 26;
-      ctx.shadowColor = glow; ctx.shadowBlur = 22;
+      ctx.shadowColor = "rgba(0,0,0,0.75)"; ctx.shadowBlur = 16; ctx.shadowOffsetY = 10; ctx.shadowOffsetX = 3;
       ctx.beginPath(); ctx.arc(cx, by, r, 0, Math.PI * 2);
       ctx.fillStyle = gold(cx - r, cx + r); ctx.fill();
+      ctx.shadowOffsetX = ctx.shadowOffsetY = 0; ctx.shadowColor = glow; ctx.shadowBlur = 18; ctx.fill();
       ctx.shadowColor = "transparent";
+      // ring bevel: lit upper rim, dark lower rim
+      const rim = ctx.createLinearGradient(0, by - r, 0, by + r);
+      rim.addColorStop(0, "rgba(255,250,220,0.9)"); rim.addColorStop(0.5, "rgba(255,255,255,0)"); rim.addColorStop(1, "rgba(40,20,0,0.8)");
+      ctx.beginPath(); ctx.arc(cx, by, r - 3, 0, Math.PI * 2); ctx.strokeStyle = rim; ctx.lineWidth = 3; ctx.stroke();
       ctx.strokeStyle = "rgba(50,30,0,0.8)"; ctx.lineWidth = 1.2; ctx.stroke();
       ctx.beginPath(); ctx.arc(cx, by, r - 6, 0, Math.PI * 2);
       const inner = ctx.createRadialGradient(cx - 5, by - 6, 2, cx, by, r);
@@ -364,6 +392,7 @@ export function ZipperLock() {
       ctx.shadowColor = "transparent";
       ctx.beginPath(); ctx.arc(cx, by, r - 2, Math.PI * 1.05, Math.PI * 1.65);
       ctx.strokeStyle = "rgba(255,250,220,0.9)"; ctx.lineWidth = 2; ctx.stroke();
+      ctx.fillStyle = "rgba(255,255,255,0.9)"; ctx.beginPath(); ctx.ellipse(cx - 13, by - 17, 4, 1.6, -0.6, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
     };
 
