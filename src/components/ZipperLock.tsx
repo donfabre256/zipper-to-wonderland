@@ -339,7 +339,22 @@ export function ZipperLock() {
         } else if (!skin.hardware) {
           ctx.drawImage(tooth, -16, -5.5, 22, 11);
         }
+        if (hardware || !skin.hardware) {
+          // strong bevel: bright specular ridge on top, dark rim below
+          const tw = hardware ? 30 : 20, tx = hardware ? -23 : -15, th = hardware ? 8 : 4.5;
+          ctx.globalCompositeOperation = "lighter";
+          ctx.fillStyle = "rgba(255,250,225,0.55)";
+          ctx.beginPath(); ctx.ellipse(tx + tw * 0.55, -th * 0.55, tw * 0.38, 1.3, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.globalCompositeOperation = "source-over";
+          ctx.fillStyle = "rgba(0,0,0,0.45)";
+          ctx.beginPath(); ctx.ellipse(tx + tw * 0.5, th * 0.75, tw * 0.42, 1.2, 0, 0, Math.PI * 2); ctx.fill();
+        }
         ctx.restore();
+      }
+      {
+        const cs = ctx.createRadialGradient(cx + 10, sY + 70, 5, cx + 10, sY + 70, 90);
+        cs.addColorStop(0, "rgba(0,0,0,0.7)"); cs.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = cs; ctx.fillRect(cx - 90, sY - 30, 200, 200);
       }
       if (hardware) {
         ctx.save();
@@ -379,6 +394,7 @@ export function ZipperLock() {
       ctx.strokeStyle = "rgba(50,30,0,0.85)"; ctx.lineWidth = 1.2; ctx.stroke();
       // vertical depth shading + specular streak reflecting the light
       ctx.save(); ctx.clip();
+      ctx.strokeStyle = "rgba(255,255,240,0.95)"; ctx.lineWidth = 3; ctx.stroke();
       const vd = ctx.createLinearGradient(0, y - 36, 0, y + 30);
       vd.addColorStop(0, "rgba(255,255,240,0.35)"); vd.addColorStop(0.45, "rgba(0,0,0,0)"); vd.addColorStop(1, "rgba(0,0,0,0.45)");
       ctx.fillStyle = vd; ctx.fillRect(cx - 32, y - 40, 64, 74);
