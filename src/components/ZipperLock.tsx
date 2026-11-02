@@ -56,6 +56,18 @@ function makeTooth(dpr: number) {
   return c;
 }
 
+// Dark silhouette of a sprite, used as the tooth's extruded side so teeth read as thick metal.
+function silhouette(src: CanvasImageSource, w: number, h: number) {
+  const c = document.createElement("canvas");
+  c.width = w; c.height = h;
+  const g = c.getContext("2d");
+  if (!g) return c;
+  g.drawImage(src, 0, 0, w, h);
+  g.globalCompositeOperation = "source-in";
+  g.fillStyle = "rgb(18,12,4)"; g.fillRect(0, 0, w, h);
+  return c;
+}
+
 export function ZipperLock() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [wallIdx, setWallIdx] = useState(0);
@@ -70,7 +82,7 @@ export function ZipperLock() {
   const audio = useRef<{ ctx: AudioContext; buf: AudioBuffer } | null>(null);
   const tapeRef = useRef<Wall>(WALLS[0]);
   const coverImg = useRef<HTMLImageElement | null>(null);
-  const hardwareImgs = useRef<{ id: string; pull: HTMLImageElement; tooth: HTMLImageElement } | null>(null);
+  const hardwareImgs = useRef<{ id: string; pull: HTMLImageElement; tooth: HTMLImageElement; side: HTMLCanvasElement } | null>(null);
   const needsDraw = useRef(true);
 
   const wall: Wall = wallIdx < WALLS.length ? WALLS[wallIdx] ?? WALLS[0] : { id: "custom", name: "Custom", src: jjk, cover: custom ?? coverCursed, tape: "#2a2a2a", tapeDark: "#000", emblem: "★", glow: "#f1c75b" };
@@ -96,7 +108,7 @@ export function ZipperLock() {
       const pull = new Image(), tooth = new Image();
       const ready = () => {
         if (active && pull.complete && pull.naturalWidth && tooth.complete && tooth.naturalWidth) {
-          hardwareImgs.current = { id: wall.id, pull, tooth };
+          hardwareImgs.current = { id: wall.id, pull, tooth, side: silhouette(tooth, 68, 44) };
           needsDraw.current = true;
         }
       };
@@ -130,6 +142,7 @@ export function ZipperLock() {
     resize();
     window.addEventListener("resize", resize);
     const tooth = makeTooth(dpr);
+    const toothSide = silhouette(tooth, tooth.width, tooth.height);
     const tokens = getComputedStyle(document.documentElement);
     const color = (value: string) => value.startsWith("--") ? tokens.getPropertyValue(value).trim() : value;
     const s = state.current;
@@ -273,13 +286,18 @@ export function ZipperLock() {
         }
         // fold shading near the seam for depth
         const sh = ctx.createLinearGradient(cx, 0, cx + side * -110, 0);
-        sh.addColorStop(0, "rgba(0,0,0,0.22)"); sh.addColorStop(0.35, "rgba(0,0,0,0.04)"); sh.addColorStop(1, "rgba(0,0,0,0)");
+        sh.addColorStop(0, "rgba(0,0,0,0.6)"); sh.addColorStop(0.3, "rgba(0,0,0,0.18)"); sh.addColorStop(1, "rgba(0,0,0,0)");
         ctx.fillStyle = sh; ctx.fillRect(0, 0, W, H);
         ctx.restore();
         // tape with woven texture
         ctx.save();
         ctx.lineJoin = "round"; ctx.lineCap = "butt";
         const tp = (off: number) => { ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x + side * off, y) : ctx.moveTo(x + side * off, y))); };
+        // whole zipper band casts a wide shadow onto the fabric (layered, blur-free)
+        for (const [o, a, w] of [[10, 0.18, 56], [6, 0.25, 44], [3, 0.35, 34]] as const) {
+          ctx.save(); ctx.translate(side * o * 0.5, o);
+          tp(16); ctx.strokeStyle = `rgba(0,0,0,${a})`; ctx.lineWidth = w; ctx.stroke(); ctx.restore();
+        }
         tp(skin.hardware ? 16 : 12); ctx.strokeStyle = tapeDark; ctx.lineWidth = skin.hardware ? 28 : 26; ctx.stroke();
         tp(skin.hardware ? 16 : 12); ctx.strokeStyle = tape; ctx.lineWidth = skin.hardware ? 22 : 20;
         if (skin.hardware) ctx.globalAlpha *= 0.35;
@@ -307,6 +325,14 @@ export function ZipperLock() {
         ctx.rotate(ang);
         ctx.scale(-side, 1);
         ctx.shadowColor = "rgba(0,0,0,0.45)"; ctx.shadowBlur = 0; ctx.shadowOffsetY = 2.5; ctx.shadowOffsetX = side * 1.5;
+        ctx.shadowColor = "transparent";
+        // extruded thickness + cast shadow (cheap: offset silhouettes, no blur)
+        const sideImg = hardware ? hardware.side : !skin.hardware ? toothSide : null;
+        if (sideImg) {
+          const [sx, sy, sw, shh] = hardware ? [-25, -11, 34, 22] : [-16, -5.5, 22, 11];
+          ctx.globalAlpha *= 0.5; ctx.drawImage(sideImg, sx - side * 5, sy + 9, sw, shh); ctx.globalAlpha /= 0.5;
+          for (let k = 5; k >= 1; k--) ctx.drawImage(sideImg, sx - side * k * 0.6, sy + k * 0.9, sw, shh);
+        }
         if (hardware) {
           if (skin.id === "lava") { ctx.shadowColor = glow; ctx.shadowBlur = 8; ctx.shadowOffsetX = ctx.shadowOffsetY = 0; }
           ctx.drawImage(hardware.tooth, -25, -11, 34, 22);
@@ -318,7 +344,7 @@ export function ZipperLock() {
       if (hardware) {
         ctx.save();
         // cast shadow so the slider floats above the fabric
-        ctx.shadowColor = "rgba(0,0,0,0.75)"; ctx.shadowBlur = 20; ctx.shadowOffsetY = 12; ctx.shadowOffsetX = 4;
+        ctx.shadowColor = "rgba(0,0,0,0.95)"; ctx.shadowBlur = 28; ctx.shadowOffsetY = 26; ctx.shadowOffsetX = 12;
         const height = skin.hardware?.height ?? 150, width = height * hardware.pull.naturalWidth / hardware.pull.naturalHeight;
         ctx.drawImage(hardware.pull, cx - width / 2, sY - 27, width, height);
         if (skin.id === "lava") {
@@ -340,7 +366,7 @@ export function ZipperLock() {
     };
     const drawSlider = (cx: number, y: number, emblem: string, glow: string) => {
       ctx.save();
-      ctx.shadowColor = "rgba(0,0,0,0.8)"; ctx.shadowBlur = 22; ctx.shadowOffsetY = 12; ctx.shadowOffsetX = 4;
+      ctx.shadowColor = "rgba(0,0,0,0.95)"; ctx.shadowBlur = 28; ctx.shadowOffsetY = 26; ctx.shadowOffsetX = 12;
       // body (wide shoulders, tapering)
       ctx.fillStyle = gold(cx - 30, cx + 30);
       ctx.beginPath();
