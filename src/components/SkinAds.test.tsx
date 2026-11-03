@@ -19,3 +19,13 @@ it("requests the native banner every 30 seconds and hides it when dismissed", ()
   act(() => vi.advanceTimersByTime(30_000));
   expect(show).toHaveBeenCalledTimes(2);
 });
+it("rotates the native ad card to a new creative every 45 seconds", () => {
+  vi.useFakeTimers();
+  const view = render(<SkinAd />);
+  const card = () => view.container.querySelector("aside")!.getAttribute("data-creative");
+  expect(card()).toBe("0");
+  act(() => vi.advanceTimersByTime(44_999));
+  expect(card()).toBe("0");
+  act(() => vi.advanceTimersByTime(1));
+  expect(card()).toBe("1");
+});
