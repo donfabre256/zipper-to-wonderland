@@ -537,7 +537,7 @@ export function ZipperLock() {
       <StatusBar time={time} />
 
       {!unlocked && progress < 0.02 && (
-        <div aria-hidden className="pointer-events-none absolute inset-x-0 flex justify-center animate-pulse" style={{ top: 230 }}>
+        <div aria-hidden className="pointer-events-none absolute inset-x-0 flex justify-center animate-pulse" style={{ top: 158 }}>
           <span className="rounded-full bg-glass px-3 py-1 text-xs font-medium text-foreground/90 backdrop-blur-md">Drag down to unzip</span>
         </div>
       )}
