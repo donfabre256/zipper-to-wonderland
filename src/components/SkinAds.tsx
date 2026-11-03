@@ -2,15 +2,20 @@ import { useEffect, useState } from "react";
 import { ArrowUpRight, BadgeDollarSign, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
-import { BANNER_REFRESH_MS } from "@/lib/skin-access";
+import { BANNER_REFRESH_MS, NATIVE_CARD_ROTATE_MS } from "@/lib/skin-access";
 import { getNativeAdsBridge } from "@/lib/native-ads";
 
-const ADS = ["A little more wonder", "Make it your own", "Your next favorite look"];
+const ADS = ["A little more wonder", "Make it your own", "Your next favorite look", "Shine brighter today", "Fresh looks every week"];
 
-export function SkinAd({ banner = false }: { banner?: boolean }) {
-  const [creative, setCreative] = useState(0);
+export function SkinAd({ banner = false, slot = 0 }: { banner?: boolean; slot?: number }) {
+  const [creative, setCreative] = useState(slot % ADS.length);
   const [details, setDetails] = useState(false);
   const [nativeBanner, setNativeBanner] = useState(false);
+  useEffect(() => {
+    if (banner) return;
+    const timer = setInterval(() => { if (document.visibilityState === "visible") setCreative(value => (value + 1) % ADS.length); }, NATIVE_CARD_ROTATE_MS);
+    return () => clearInterval(timer);
+  }, [banner]);
   useEffect(() => {
     if (!banner) return;
     const bridge = getNativeAdsBridge();

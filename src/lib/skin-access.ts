@@ -1,6 +1,7 @@
 export const FREE_SKIN_COUNT = 3;
 export const UNLOCK_DURATION_MS = 24 * 60 * 60 * 1000;
 export const BANNER_REFRESH_MS = 30_000;
+export const NATIVE_CARD_ROTATE_MS = 45_000;
 export const REWARDED_SECONDS = 10;
 export const SKIN_ACCESS_KEY = "zipper-skin-access-v1";
 export type SkinGrants = Record<string, number>;
