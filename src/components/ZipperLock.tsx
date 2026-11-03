@@ -532,7 +532,7 @@ export function ZipperLock() {
             <div className="mt-4 grid grid-cols-3 gap-3">
               {WALLS.map((w, i) => (
                 <Fragment key={w.id}>
-                {i === 4 && <SkinAd />}
+                {i > 0 && i % 4 === 0 && <SkinAd />}
                 <Button variant="ghost" aria-label={w.name} aria-pressed={wallIdx === i} onClick={() => {
                   if (!canUseSkin(i, w.id, access.grants, access.clock)) { setRewardIndex(i); return; }
                   relock(); setWallIdx(i); setShowPicker(false);
