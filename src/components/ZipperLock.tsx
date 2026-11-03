@@ -366,8 +366,8 @@ export function ZipperLock() {
         }
         ctx.restore();
       }
+      const pY = sY + s.bob;
       {
-        const pY = sY + s.bob;
         const cs = ctx.createRadialGradient(cx + 10, pY + 70, 5, cx + 10, pY + 70, 90);
         cs.addColorStop(0, "rgba(0,0,0,0.7)"); cs.addColorStop(1, "rgba(0,0,0,0)");
         ctx.fillStyle = cs; ctx.fillRect(cx - 90, pY - 30, 200, 200);
