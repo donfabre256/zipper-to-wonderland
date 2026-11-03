@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from "react";
-import { Search, Mic, Palette, Upload, Lock, Phone, MessageCircle, Camera, Music, Map, Settings, Mail, Calendar, Image as ImageIcon, Globe, Cloud, Clock } from "lucide-react";
+import { Search, Mic, Palette, Upload, Lock, Phone, MessageCircle, Camera, Music, Map, Settings, Mail, Calendar, Image as ImageIcon, Globe, Cloud, Clock, SlidersHorizontal } from "lucide-react";
 import jjk from "@/assets/wall-jjk.jpg";
 import fire from "@/assets/wall-fire.jpg";
 import coverClash from "@/assets/cover-clash.jpg";
@@ -10,6 +10,9 @@ import { PHOTO_SKINS, type PhotoHardware } from "@/lib/photo-skins";
 import { progressAtPointer, releaseMode, ZIPPER_TOP } from "@/lib/zipper-motion";
 import { useSkinAccess } from "@/hooks/use-skin-access";
 import { canUseSkin, countdown } from "@/lib/skin-access";
+import { DEFAULT_SETTINGS, SETTINGS_KEY, formatClock, idleBounce, parseSettings, type LockSettings } from "@/lib/lock-settings";
+import { StatusBar } from "@/components/StatusBar";
+import { Switch } from "@/components/ui/switch";
 import { SkinAd } from "@/components/SkinAds";
 import { RewardedSkinAd } from "@/components/RewardedSkinAd";
 
@@ -77,8 +80,18 @@ export function ZipperLock() {
   const [now, setNow] = useState<Date | null>(null);
   const [progress, setProgress] = useState(0);
   const access = useSkinAccess();
+  const [settings, setSettings] = useState<LockSettings>(DEFAULT_SETTINGS);
+  const [showSettings, setShowSettings] = useState(false);
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+  useEffect(() => { try { setSettings(parseSettings(localStorage.getItem(SETTINGS_KEY))); } catch { /* defaults */ } }, []);
+  const updateSetting = (k: keyof LockSettings, v: boolean) => setSettings(prev => {
+    const next = { ...prev, [k]: v };
+    try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(next)); } catch { /* session only */ }
+    return next;
+  });
   const [rewardIndex, setRewardIndex] = useState<number | null>(null);
-  const state = useRef({ p: 0, v: 0, extra: 0, mode: "idle" as "idle" | "drag" | "spring" | "open" | "done", off: 0, lastTooth: 0, lastClick: 0 });
+  const state = useRef({ p: 0, v: 0, extra: 0, mode: "idle" as "idle" | "drag" | "spring" | "open" | "done", bob: 0, off: 0, lastTooth: 0, lastClick: 0 });
   const audio = useRef<{ ctx: AudioContext; buf: AudioBuffer } | null>(null);
   const tapeRef = useRef<Wall>(WALLS[0]);
   const coverImg = useRef<HTMLImageElement | null>(null);
@@ -157,7 +170,7 @@ export function ZipperLock() {
     };
 
     const click = () => {
-      const a = audio.current; if (!a) return;
+      const a = audio.current; if (!a || !settingsRef.current.sound) return;
       const t = performance.now(); if (t - s.lastClick < 14) return;
       s.lastClick = t;
       const src = a.ctx.createBufferSource(); src.buffer = a.buf;
@@ -172,7 +185,7 @@ export function ZipperLock() {
       const idx = Math.floor(sliderY() / (tapeRef.current.hardware ? 22 : SPACING));
       if (idx !== s.lastTooth) {
         click();
-        if (idx % 2 === 0 && navigator.vibrate) navigator.vibrate(4);
+        if (idx % 2 === 0 && settingsRef.current.haptics && navigator.vibrate) navigator.vibrate(4);
         s.lastTooth = idx;
       }
     };
@@ -217,7 +230,7 @@ export function ZipperLock() {
       s.mode = releaseMode(s.p, e.type !== "pointerup");
       activePointer = null;
       if (cv.hasPointerCapture(e.pointerId)) cv.releasePointerCapture(e.pointerId);
-      if (s.mode === "open" && navigator.vibrate) navigator.vibrate([10, 30, 20]);
+      if (s.mode === "open" && settingsRef.current.haptics && navigator.vibrate) navigator.vibrate([10, 30, 20]);
     };
     cv.addEventListener("pointerdown", down);
     cv.addEventListener("pointermove", move);
@@ -237,6 +250,8 @@ export function ZipperLock() {
         if (s.p < 0.999) { s.p += (1 - s.p) * Math.min(1, dt * 14); toothTick(); }
         else { s.p = 1; s.extra = Math.min(1, s.extra + dt * 2.2); if (s.extra >= 1) { s.mode = "done"; setUnlocked(true); } }
       }
+      const bob = s.mode === "idle" ? idleBounce(t) : 0;
+      if (bob !== s.bob) { s.bob = bob; needsDraw.current = true; }
       if (Math.abs(s.p - lastP) > 0.002) { lastP = s.p; setProgress(s.p); }
       if (needsDraw.current || s.mode === "drag" || s.mode === "spring" || s.mode === "open") {
         draw(); needsDraw.current = false;
@@ -351,24 +366,25 @@ export function ZipperLock() {
         }
         ctx.restore();
       }
+      const pY = sY + s.bob;
       {
-        const cs = ctx.createRadialGradient(cx + 10, sY + 70, 5, cx + 10, sY + 70, 90);
+        const cs = ctx.createRadialGradient(cx + 10, pY + 70, 5, cx + 10, pY + 70, 90);
         cs.addColorStop(0, "rgba(0,0,0,0.7)"); cs.addColorStop(1, "rgba(0,0,0,0)");
-        ctx.fillStyle = cs; ctx.fillRect(cx - 90, sY - 30, 200, 200);
+        ctx.fillStyle = cs; ctx.fillRect(cx - 90, pY - 30, 200, 200);
       }
       if (hardware) {
         ctx.save();
         // cast shadow so the slider floats above the fabric
         ctx.shadowColor = "rgba(0,0,0,0.95)"; ctx.shadowBlur = 28; ctx.shadowOffsetY = 26; ctx.shadowOffsetX = 12;
         const height = skin.hardware?.height ?? 150, width = height * hardware.pull.naturalWidth / hardware.pull.naturalHeight;
-        ctx.drawImage(hardware.pull, cx - width / 2, sY - 27, width, height);
+        ctx.drawImage(hardware.pull, cx - width / 2, pY - 27, width, height);
         if (skin.id === "lava") {
           ctx.shadowColor = glow; ctx.shadowBlur = 22; ctx.shadowOffsetX = ctx.shadowOffsetY = 0;
-          ctx.globalAlpha *= 0.5; ctx.drawImage(hardware.pull, cx - width / 2, sY - 27, width, height);
+          ctx.globalAlpha *= 0.5; ctx.drawImage(hardware.pull, cx - width / 2, pY - 27, width, height);
         }
         ctx.restore();
       } else if (!skin.hardware) {
-        drawSlider(cx, sY, emblem, glow);
+        drawSlider(cx, pY, emblem, glow);
       }
       ctx.globalAlpha = 1;
     };
@@ -468,7 +484,7 @@ export function ZipperLock() {
   };
 
   const info = Math.min(1, Math.max(0, (progress - 0.08) * 3));
-  const time = now ? now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).replace(/\s?[AP]M/i, "") : "";
+  const time = now ? formatClock(now, settings.clock24) : "";
   const date = now ? now.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" }) : "";
 
   const apps = [Phone, MessageCircle, Camera, Music, Map, Mail, Calendar, ImageIcon, Globe, Cloud, Clock, Settings];
@@ -479,7 +495,7 @@ export function ZipperLock() {
 
       {/* lock info */}
       {!unlocked && (
-        <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-col items-center px-6 pt-[max(env(safe-area-inset-top),2.5rem)] text-foreground transition-opacity" style={{ opacity: info }}>
+        <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-col items-center px-6 pt-[calc(env(safe-area-inset-top)+3.5rem)] text-foreground transition-opacity" style={{ opacity: info }}>
           <div className="flex w-full max-w-sm items-center gap-3 rounded-full bg-glass px-4 py-3 backdrop-blur-md">
             <Search className="h-5 w-5 text-muted-foreground" />
             <span className="flex-1 text-sm text-muted-foreground">Search</span>
@@ -492,7 +508,7 @@ export function ZipperLock() {
 
       {/* home screen */}
       {unlocked && (
-        <div className="absolute inset-0 flex flex-col animate-in fade-in zoom-in-95 duration-500 bg-scrim px-6 pt-[max(env(safe-area-inset-top),2rem)] pb-8 text-foreground">
+        <div className="absolute inset-0 flex flex-col animate-in fade-in zoom-in-95 duration-500 bg-scrim px-6 pt-[calc(env(safe-area-inset-top)+2.5rem)] pb-8 text-foreground">
           <div className="flex items-center justify-between text-sm font-semibold">
             <span>{time}</span>
             <Button variant="ghost" onClick={relock} className="flex items-center gap-1 rounded-full bg-glass px-3 py-1.5 backdrop-blur-md">
@@ -517,6 +533,35 @@ export function ZipperLock() {
       )}
 
       <canvas aria-label={`${wall.name} draggable zipper`} ref={canvasRef} className={`absolute inset-0 touch-none ${unlocked ? "pointer-events-none" : "cursor-grab active:cursor-grabbing"}`} />
+
+      <StatusBar time={time} />
+
+      {!unlocked && progress < 0.02 && (
+        <div aria-hidden className="pointer-events-none absolute inset-x-0 flex justify-center animate-pulse" style={{ top: 158 }}>
+          <span className="rounded-full bg-glass px-3 py-1 text-xs font-medium text-foreground/90 backdrop-blur-md">Drag down to unzip</span>
+        </div>
+      )}
+
+      {!unlocked && (
+        <Button variant="ghost" size="icon" aria-label="Settings" onClick={() => setShowSettings(true)} className="absolute left-4 bottom-[max(env(safe-area-inset-bottom),1.25rem)] flex h-11 w-11 items-center justify-center rounded-full bg-glass text-foreground backdrop-blur-md">
+          <SlidersHorizontal className="h-5 w-5" />
+        </Button>
+      )}
+
+      {showSettings && (
+        <div className="absolute inset-0 z-30 flex items-end bg-scrim" onClick={() => setShowSettings(false)}>
+          <div role="dialog" aria-label="Settings" className="w-full rounded-t-3xl bg-card p-5 pb-8 text-card-foreground animate-in slide-in-from-bottom" onClick={(e) => e.stopPropagation()}>
+            <h2 className="font-display text-lg font-bold">Settings</h2>
+            {([["sound", "Zip sound"], ["haptics", "Vibration"], ["clock24", "24-hour clock"]] as const).map(([k, label]) => (
+              <label key={k} className="mt-4 flex items-center justify-between text-sm font-medium">
+                {label}
+                <Switch aria-label={label} checked={settings[k]} onCheckedChange={(v) => updateSetting(k, v)} />
+              </label>
+            ))}
+            <Button className="mt-6 w-full" onClick={() => setShowSettings(false)}>Done</Button>
+          </div>
+        </div>
+      )}
 
       {!unlocked && (
         <Button variant="ghost" size="icon" aria-label="Change wallpaper" onClick={() => setShowPicker(true)} className="absolute right-4 bottom-[max(env(safe-area-inset-bottom),1.25rem)] flex h-11 w-11 items-center justify-center rounded-full bg-glass text-foreground backdrop-blur-md">
