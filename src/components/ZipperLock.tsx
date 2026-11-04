@@ -397,12 +397,6 @@ export function ZipperLock() {
         const height = skin.hardware?.height ?? 150, width = height * hardware.pull.naturalWidth / hardware.pull.naturalHeight;
         ctx.translate(cx, pY - 10); ctx.rotate(s.sw); ctx.translate(-cx, -(pY - 10));
         ctx.drawImage(hardware.pull, cx - width / 2, pY - 27, width, height);
-        // moving glint so the metal catches light as it swings
-        ctx.shadowColor = "transparent"; ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha *= 0.25 + Math.min(0.35, Math.abs(s.sw));
-        { const g = ctx.createLinearGradient(cx - width / 2, pY, cx + width / 2, pY + height);
-          const o2 = 0.4 + s.sw * 0.5; g.addColorStop(Math.max(0, o2 - 0.12), "rgba(255,255,255,0)"); g.addColorStop(Math.min(1, Math.max(0, o2)), "rgba(255,255,255,0.5)"); g.addColorStop(Math.min(1, o2 + 0.12), "rgba(255,255,255,0)");
-          ctx.save(); ctx.drawImage(hardware.pull, cx - width / 2, pY - 27, width, height); ctx.globalCompositeOperation = "source-atop"; ctx.restore(); void g; }
-        ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = 1 - s.extra * 0.9;
         if (skin.id === "lava") {
           ctx.shadowColor = glow; ctx.shadowBlur = 22; ctx.shadowOffsetX = ctx.shadowOffsetY = 0;
           ctx.globalAlpha *= 0.5; ctx.drawImage(hardware.pull, cx - width / 2, pY - 27, width, height);
