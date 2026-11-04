@@ -91,7 +91,7 @@ export function ZipperLock() {
     return next;
   });
   const [rewardIndex, setRewardIndex] = useState<number | null>(null);
-  const state = useRef({ p: 0, v: 0, extra: 0, mode: "idle" as "idle" | "drag" | "spring" | "open" | "done", bob: 0, off: 0, lastTooth: 0, lastClick: 0 });
+  const state = useRef({ p: 0, v: 0, extra: 0, mode: "idle" as "idle" | "drag" | "spring" | "open" | "done", bob: 0, off: 0, lastTooth: 0, lastClick: 0, sw: 0, swv: 0, prevP: 0, prevDp: 0 });
   const audio = useRef<{ ctx: AudioContext; buf: AudioBuffer } | null>(null);
   const tapeRef = useRef<Wall>(WALLS[0]);
   const coverImg = useRef<HTMLImageElement | HTMLCanvasElement | null>(null);
@@ -251,6 +251,14 @@ export function ZipperLock() {
     let raf = 0, last = performance.now(), lastP = -1;
     const frame = (t: number) => {
       const dt = Math.min(0.033, (t - last) / 1000); last = t;
+      {
+        // Pendulum swing for the pull: driven by the slider's acceleration, damped spring back to rest.
+        const dp = (s.p - s.prevP) / Math.max(dt, 0.001); s.prevP = s.p;
+        const acc = (dp - s.prevDp) / Math.max(dt, 0.001); s.prevDp = dp;
+        s.swv += (-90 * s.sw - 3.2 * s.swv - acc * 0.004 - dp * 0.05) * dt;
+        s.sw = Math.max(-0.6, Math.min(0.6, s.sw + s.swv * dt));
+        if (Math.abs(s.sw) > 0.0008 || Math.abs(s.swv) > 0.002) needsDraw.current = true;
+      }
       if (s.mode === "spring") {
         const a = -260 * s.p - 14 * s.v;
         s.v += a * dt; s.p += s.v * dt;
@@ -387,6 +395,7 @@ export function ZipperLock() {
         // cast shadow so the slider floats above the fabric
         ctx.shadowColor = "rgba(0,0,0,0.95)"; ctx.shadowBlur = 28; ctx.shadowOffsetY = 26; ctx.shadowOffsetX = 12;
         const height = skin.hardware?.height ?? 150, width = height * hardware.pull.naturalWidth / hardware.pull.naturalHeight;
+        ctx.translate(cx, pY - 10); ctx.rotate(s.sw); ctx.translate(-cx, -(pY - 10));
         ctx.drawImage(hardware.pull, cx - width / 2, pY - 27, width, height);
         if (skin.id === "lava") {
           ctx.shadowColor = glow; ctx.shadowBlur = 22; ctx.shadowOffsetX = ctx.shadowOffsetY = 0;
