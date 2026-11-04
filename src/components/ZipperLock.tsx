@@ -16,7 +16,7 @@ import { Switch } from "@/components/ui/switch";
 import { SkinAd } from "@/components/SkinAds";
 import { RewardedSkinAd } from "@/components/RewardedSkinAd";
 
-type Wall = { id: string; name: string; src: string; cover: string; preview?: string; hardware?: PhotoHardware; tape: string; tapeDark: string; emblem: string; glow: string };
+type Wall = { id: string; name: string; src: string; cover: string; coverSm?: string; preview?: string; hardware?: PhotoHardware; tape: string; tapeDark: string; emblem: string; glow: string };
 const WALLS: [Wall, ...Wall[]] = [
   { id: "cursed", name: "Cursed Clash", cover: coverCursed, src: jjk, tape: "#2a3fd1", tapeDark: "#0d1660", emblem: "⚡", glow: "#4f7bff" },
   { id: "inferno", name: "Inferno Moon", cover: coverInferno, src: fire, tape: "#1f6be0", tapeDark: "#0a2a70", emblem: "🔥", glow: "#ff7a1a" },
@@ -122,11 +122,12 @@ export function ZipperLock() {
       const c = document.createElement("canvas");
       c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
       const cx2 = c.getContext("2d");
-      if (cx2) { cx2.filter = "brightness(1.18) contrast(1.1) saturate(1.15)"; cx2.drawImage(img, 0, 0, c.width, c.height); coverImg.current = c; }
+      if (cx2) { cx2.filter = "brightness(1.32) contrast(1.12) saturate(1.2)"; cx2.drawImage(img, 0, 0, c.width, c.height); coverImg.current = c; }
       else coverImg.current = img;
       needsDraw.current = true;
     };
-    img.src = wall.cover;
+    const small = window.innerWidth * (window.devicePixelRatio || 1) <= 1100;
+    img.src = small && wall.coverSm ? wall.coverSm : wall.cover;
     if (wall.hardware) {
       const pull = new Image(), tooth = new Image();
       const ready = () => {
