@@ -94,7 +94,7 @@ export function ZipperLock() {
   const state = useRef({ p: 0, v: 0, extra: 0, mode: "idle" as "idle" | "drag" | "spring" | "open" | "done", bob: 0, off: 0, lastTooth: 0, lastClick: 0 });
   const audio = useRef<{ ctx: AudioContext; buf: AudioBuffer } | null>(null);
   const tapeRef = useRef<Wall>(WALLS[0]);
-  const coverImg = useRef<HTMLImageElement | null>(null);
+  const coverImg = useRef<HTMLImageElement | HTMLCanvasElement | null>(null);
   const hardwareImgs = useRef<{ id: string; pull: HTMLImageElement; tooth: HTMLImageElement; side: HTMLCanvasElement } | null>(null);
   const needsDraw = useRef(true);
 
@@ -115,7 +115,17 @@ export function ZipperLock() {
     hardwareImgs.current = null;
     const img = new Image();
     img.decoding = "async";
-    img.onload = () => { if (active) { coverImg.current = img; needsDraw.current = true; } };
+    img.onload = () => {
+      if (!active) return;
+      // Bake a brighter, crisper copy once so fabric matches its shiny zipper (no per-frame filter cost).
+      const scale = Math.min(1, 1600 / Math.max(img.width, img.height));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+      const cx2 = c.getContext("2d");
+      if (cx2) { cx2.filter = "brightness(1.18) contrast(1.1) saturate(1.15)"; cx2.drawImage(img, 0, 0, c.width, c.height); coverImg.current = c; }
+      else coverImg.current = img;
+      needsDraw.current = true;
+    };
     img.src = wall.cover;
     if (wall.hardware) {
       const pull = new Image(), tooth = new Image();
