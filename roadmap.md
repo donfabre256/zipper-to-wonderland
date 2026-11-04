@@ -12,3 +12,4 @@
 - [ ] Run full GitHub APK compilation/lint and real-device test ads (requires GitHub workflow execution and Android device).
 - [x] Keep 3D zipper smooth on phones while dragging, following the finger
 - [x] Bolder zipper depth and shadows on phone
+- [x] Brighter skins (round 2)
