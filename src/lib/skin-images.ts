@@ -27,6 +27,23 @@ export function createCoverCache<T>(capacity: number, load: (url: string) => Pro
   };
 }
 
+/** Darker skins get a stronger lift; light skins stay close to their original look. */
+export function coverBrightness(averageLuma: number) {
+  return Math.min(1.6, Math.max(1.08, 1.62 - 0.85 * averageLuma));
+}
+
+function averageLuma(img: HTMLImageElement) {
+  const probe = document.createElement("canvas");
+  probe.width = probe.height = 24;
+  const context = probe.getContext("2d", { willReadFrequently: true });
+  if (!context) return 0.35;
+  context.drawImage(img, 0, 0, 24, 24);
+  const data = context.getImageData(0, 0, 24, 24).data;
+  let total = 0;
+  for (let i = 0; i < data.length; i += 4) total += 0.2126 * (data[i] ?? 0) + 0.7152 * (data[i + 1] ?? 0) + 0.0722 * (data[i + 2] ?? 0);
+  return total / (data.length / 4) / 255;
+}
+
 // Keep just three processed covers, rather than retaining the entire pack on Android.
 export const loadSkinCover = createCoverCache<HTMLCanvasElement | HTMLImageElement>(3, async (url) => {
   const img = new Image();
@@ -39,7 +56,9 @@ export const loadSkinCover = createCoverCache<HTMLCanvasElement | HTMLImageEleme
   canvas.height = Math.round(img.height * scale);
   const context = canvas.getContext("2d");
   if (!context) return img;
-  context.filter = "brightness(1.32) contrast(1.12) saturate(1.2)";
+  let brightness = 1.32;
+  try { brightness = coverBrightness(averageLuma(img)); } catch { /* Fall back to the standard lift. */ }
+  context.filter = `brightness(${brightness.toFixed(2)}) contrast(1.12) saturate(1.2)`;
   context.drawImage(img, 0, 0, canvas.width, canvas.height);
   return canvas;
 });

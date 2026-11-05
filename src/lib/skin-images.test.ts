@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createCoverCache, skinCoverSource } from "./skin-images";
+import { coverBrightness, createCoverCache, skinCoverSource } from "./skin-images";
 
 describe("skin image loading", () => {
   it("uses lightweight covers on high-density phones", () => {
@@ -27,5 +27,11 @@ describe("skin image loading", () => {
     await expect(cached("a")).rejects.toThrow("offline");
     await expect(cached("a")).resolves.toBe("ok");
     expect(load).toHaveBeenCalledTimes(2);
+  });
+  it("lifts dark skins more than light skins", () => {
+    expect(coverBrightness(0.1)).toBeCloseTo(1.535);
+    expect(coverBrightness(0.35)).toBeCloseTo(1.3225);
+    expect(coverBrightness(0.8)).toBe(1.08);
+    expect(coverBrightness(0)).toBe(1.6);
   });
 });
