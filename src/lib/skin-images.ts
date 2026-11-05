@@ -29,7 +29,15 @@ export function createCoverCache<T>(capacity: number, load: (url: string) => Pro
 
 /** Darker skins get a stronger lift; light skins stay close to their original look. */
 export function coverBrightness(averageLuma: number) {
-  return Math.min(1.6, Math.max(1.08, 1.62 - 0.85 * averageLuma));
+  const l = averageLuma;
+  if (l >= 0.35) return Math.max(1.08, 1.62 - 0.85 * l); // lighter skins: unchanged
+  if (l >= 0.2) return 1.3225 + ((0.35 - l) / 0.15) * 0.0775; // dark: slightly gentler
+  return Math.min(1.72, 1.4 + (0.2 - l) * 2); // darkest: extra lift
+}
+
+/** Boosted dark skins get softer contrast so highlights and texture are not clipped. */
+export function coverContrast(brightness: number) {
+  return brightness <= 1.3225 ? 1.12 : Math.max(1.02, 1.12 - (brightness - 1.3225) * 0.25);
 }
 
 function averageLuma(img: HTMLImageElement) {
@@ -58,7 +66,7 @@ export const loadSkinCover = createCoverCache<HTMLCanvasElement | HTMLImageEleme
   if (!context) return img;
   let brightness = 1.32;
   try { brightness = coverBrightness(averageLuma(img)); } catch { /* Fall back to the standard lift. */ }
-  context.filter = `brightness(${brightness.toFixed(2)}) contrast(1.12) saturate(1.2)`;
+  context.filter = `brightness(${brightness.toFixed(3)}) contrast(${coverContrast(brightness).toFixed(3)}) saturate(1.2)`;
   context.drawImage(img, 0, 0, canvas.width, canvas.height);
   return canvas;
 });
