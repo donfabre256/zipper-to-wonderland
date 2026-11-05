@@ -40,7 +40,7 @@ function averageLuma(img: HTMLImageElement) {
   context.drawImage(img, 0, 0, 24, 24);
   const data = context.getImageData(0, 0, 24, 24).data;
   let total = 0;
-  for (let i = 0; i < data.length; i += 4) total += 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2];
+  for (let i = 0; i < data.length; i += 4) total += 0.2126 * (data[i] ?? 0) + 0.7152 * (data[i + 1] ?? 0) + 0.0722 * (data[i + 2] ?? 0);
   return total / (data.length / 4) / 255;
 }
 
