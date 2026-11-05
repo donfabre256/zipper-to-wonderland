@@ -2,9 +2,16 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { Search, Mic, Palette, Upload, Lock, Phone, MessageCircle, Camera, Music, Map, Settings, Mail, Calendar, Image as ImageIcon, Globe, Cloud, Clock, SlidersHorizontal } from "lucide-react";
 import jjk from "@/assets/wall-jjk.jpg";
 import fire from "@/assets/wall-fire.jpg";
-import coverClash from "@/assets/cover-clash.jpg";
-import coverInferno from "@/assets/cover-inferno.jpg";
-import coverCursed from "@/assets/cover-cursed.jpg";
+import coverClash from "@/assets/cover-clash.webp";
+import coverInferno from "@/assets/cover-inferno.webp";
+import coverCursed from "@/assets/cover-cursed.webp";
+import clashSmall from "@/assets/cover-clash-sm.webp";
+import infernoSmall from "@/assets/cover-inferno-sm.webp";
+import cursedSmall from "@/assets/cover-cursed-sm.webp";
+import clashPreview from "@/assets/cover-clash-preview.webp";
+import infernoPreview from "@/assets/cover-inferno-preview.webp";
+import cursedPreview from "@/assets/cover-cursed-preview.webp";
+import { loadSkinCover, skinCoverSource } from "@/lib/skin-images";
 import { Button } from "@/components/ui/button";
 import { PHOTO_SKINS, type PhotoHardware } from "@/lib/photo-skins";
 import { progressAtPointer, releaseMode, ZIPPER_TOP } from "@/lib/zipper-motion";
@@ -18,9 +25,9 @@ import { RewardedSkinAd } from "@/components/RewardedSkinAd";
 
 type Wall = { id: string; name: string; src: string; cover: string; coverSm?: string; preview?: string; hardware?: PhotoHardware; tape: string; tapeDark: string; emblem: string; glow: string };
 const WALLS: [Wall, ...Wall[]] = [
-  { id: "cursed", name: "Cursed Clash", cover: coverCursed, src: jjk, tape: "#2a3fd1", tapeDark: "#0d1660", emblem: "⚡", glow: "#4f7bff" },
-  { id: "inferno", name: "Inferno Moon", cover: coverInferno, src: fire, tape: "#1f6be0", tapeDark: "#0a2a70", emblem: "🔥", glow: "#ff7a1a" },
-  { id: "clash", name: "Blade Rivals", cover: coverClash, src: jjk, tape: "#1a1a1a", tapeDark: "#000000", emblem: "⚡", glow: "#ff3b3b" },
+  { id: "cursed", name: "Cursed Clash", cover: coverCursed, coverSm: cursedSmall, preview: cursedPreview, src: jjk, tape: "#2a3fd1", tapeDark: "#0d1660", emblem: "⚡", glow: "#4f7bff" },
+  { id: "inferno", name: "Inferno Moon", cover: coverInferno, coverSm: infernoSmall, preview: infernoPreview, src: fire, tape: "#1f6be0", tapeDark: "#0a2a70", emblem: "🔥", glow: "#ff7a1a" },
+  { id: "clash", name: "Blade Rivals", cover: coverClash, coverSm: clashSmall, preview: clashPreview, src: jjk, tape: "#1a1a1a", tapeDark: "#000000", emblem: "⚡", glow: "#ff3b3b" },
   ...PHOTO_SKINS.map((skin) => ({ ...skin, src: skin.cover })),
 ];
 
@@ -79,6 +86,7 @@ export function ZipperLock() {
   const [showPicker, setShowPicker] = useState(false);
   const [now, setNow] = useState<Date | null>(null);
   const [progress, setProgress] = useState(0);
+  const [coverSource, setCoverSource] = useState(WALLS[0].cover);
   const access = useSkinAccess();
   const [settings, setSettings] = useState<LockSettings>(DEFAULT_SETTINGS);
   const [showSettings, setShowSettings] = useState(false);
@@ -113,21 +121,13 @@ export function ZipperLock() {
     needsDraw.current = true;
     coverImg.current = null;
     hardwareImgs.current = null;
-    const img = new Image();
-    img.decoding = "async";
-    img.onload = () => {
+    const source = skinCoverSource(wall, window.innerWidth, window.devicePixelRatio || 1);
+    setCoverSource(source);
+    void loadSkinCover(source).then((image) => {
       if (!active) return;
-      // Bake a brighter, crisper copy once so fabric matches its shiny zipper (no per-frame filter cost).
-      const scale = Math.min(1, 1600 / Math.max(img.width, img.height));
-      const c = document.createElement("canvas");
-      c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
-      const cx2 = c.getContext("2d");
-      if (cx2) { cx2.filter = "brightness(1.32) contrast(1.12) saturate(1.2)"; cx2.drawImage(img, 0, 0, c.width, c.height); coverImg.current = c; }
-      else coverImg.current = img;
+      coverImg.current = image;
       needsDraw.current = true;
-    };
-    const small = window.innerWidth * (window.devicePixelRatio || 1) <= 1100;
-    img.src = small && wall.coverSm ? wall.coverSm : wall.cover;
+    }).catch(() => { /* Keep the unfiltered wallpaper visible if loading fails. */ });
     if (wall.hardware) {
       const pull = new Image(), tooth = new Image();
       const ready = () => {
@@ -511,7 +511,7 @@ export function ZipperLock() {
 
   return (
     <div data-skin={wall.id} data-progress={progress.toFixed(3)} className="fixed inset-0 overflow-hidden bg-background select-none touch-none">
-      <img src={wall.src} alt="" className="absolute inset-0 h-full w-full object-cover" />
+      <img src={wall.src === wall.cover ? coverSource : wall.src} alt="" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
 
       {/* lock info */}
       {!unlocked && (

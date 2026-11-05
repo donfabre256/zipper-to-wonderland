@@ -13,3 +13,4 @@
 - [x] Keep 3D zipper smooth on phones while dragging, following the finger
 - [x] Bolder zipper depth and shadows on phone
 - [x] Brighter skins (round 2)
+- [x] Speed up skins with lightweight cinematic covers/previews, shared responsive URLs, and bounded processed-cover reuse.
