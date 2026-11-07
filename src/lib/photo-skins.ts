@@ -6,13 +6,13 @@ import lavaFabric from "@/assets/skin-lava-clean.webp";
 import diamondFabric from "@/assets/skin-diamond-fabric.webp";
 import frostPull from "@/assets/frost-pull.png.asset.json";
 import frostTooth from "@/assets/frost-tooth.png.asset.json";
-import frostPreview from "@/assets/frost-preview.png.asset.json";
+import frostPreviewSm from "@/assets/frost-preview-sm.webp";
 import lavaPull from "@/assets/lava-pull.png.asset.json";
 import lavaTooth from "@/assets/lava-tooth.png.asset.json";
-import lavaPreview from "@/assets/lava-preview.png.asset.json";
+import lavaPreviewSm from "@/assets/lava-preview-sm.webp";
 import diamondPull from "@/assets/diamond-pull.png.asset.json";
 import diamondTooth from "@/assets/diamond-tooth.png.asset.json";
-import diamondPreview from "@/assets/diamond-preview.png.asset.json";
+import diamondPreviewSm from "@/assets/diamond-preview-sm.webp";
 import pearlSilk from "@/assets/skin-pearl-silk.webp.asset.json";
 import velvetGold from "@/assets/skin-velvet-gold.webp.asset.json";
 import roseGold from "@/assets/skin-rose-gold.webp.asset.json";
@@ -112,9 +112,9 @@ export type PhotoSkin = {
 };
 
 export const PHOTO_SKINS: PhotoSkin[] = [
-  { id: "frost", name: "Arctic Frost", cover: frostFabric, coverSm: frostSm, preview: frostPreview.url, hardware: { pull: frostPull.url, tooth: frostTooth.url }, tape: "--zip-frost-tape", tapeDark: "--zip-frost-shadow", glow: "--zip-frost-glow", emblem: "" },
-  { id: "lava", name: "Molten Lava", cover: lavaFabric, coverSm: lavaSm, preview: lavaPreview.url, hardware: { pull: lavaPull.url, tooth: lavaTooth.url }, tape: "--zip-lava-tape", tapeDark: "--zip-lava-shadow", glow: "--zip-lava-glow", emblem: "" },
-  { id: "diamond", name: "Diamond Luxe", cover: diamondFabric, coverSm: diamondSm, preview: diamondPreview.url, hardware: { pull: diamondPull.url, tooth: diamondTooth.url }, tape: "--zip-diamond-tape", tapeDark: "--zip-diamond-shadow", glow: "--zip-diamond-glow", emblem: "" },
+  { id: "frost", name: "Arctic Frost", cover: frostFabric, coverSm: frostSm, preview: frostPreviewSm, hardware: { pull: frostPull.url, tooth: frostTooth.url }, tape: "--zip-frost-tape", tapeDark: "--zip-frost-shadow", glow: "--zip-frost-glow", emblem: "" },
+  { id: "lava", name: "Molten Lava", cover: lavaFabric, coverSm: lavaSm, preview: lavaPreviewSm, hardware: { pull: lavaPull.url, tooth: lavaTooth.url }, tape: "--zip-lava-tape", tapeDark: "--zip-lava-shadow", glow: "--zip-lava-glow", emblem: "" },
+  { id: "diamond", name: "Diamond Luxe", cover: diamondFabric, coverSm: diamondSm, preview: diamondPreviewSm, hardware: { pull: diamondPull.url, tooth: diamondTooth.url }, tape: "--zip-diamond-tape", tapeDark: "--zip-diamond-shadow", glow: "--zip-diamond-glow", emblem: "" },
   { id: "pearl-silk", name: "Pearl Silk", cover: pearlSilk.url, preview: pearlSilkPreview.url, hardware: { pull: pearlSilkPull.url, tooth: pearlSilkTooth.url, height: 140 }, tape: "--zip-pearl-silk-tape", tapeDark: "--zip-pearl-silk-tapeDark", glow: "--zip-pearl-silk-glow", emblem: "" },
   { id: "velvet-gold", name: "Velvet Gold", cover: velvetGold.url, preview: velvetGoldPreview.url, hardware: { pull: velvetGoldPull.url, tooth: velvetGoldTooth.url, height: 140 }, tape: "--zip-velvet-gold-tape", tapeDark: "--zip-velvet-gold-tapeDark", glow: "--zip-velvet-gold-glow", emblem: "" },
   { id: "rose-gold", name: "Rose Gold Silk", cover: roseGold.url, preview: roseGoldPreview.url, hardware: { pull: roseGoldPull.url, tooth: roseGoldTooth.url, height: 140 }, tape: "--zip-rose-gold-tape", tapeDark: "--zip-rose-gold-tapeDark", glow: "--zip-rose-gold-glow", emblem: "" },
