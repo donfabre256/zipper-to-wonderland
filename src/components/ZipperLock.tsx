@@ -103,7 +103,7 @@ export function ZipperLock() {
   const audio = useRef<{ ctx: AudioContext; buf: AudioBuffer } | null>(null);
   const tapeRef = useRef<Wall>(WALLS[0]);
   const coverImg = useRef<HTMLImageElement | HTMLCanvasElement | null>(null);
-  const hardwareImgs = useRef<{ id: string; pull: HTMLImageElement; tooth: HTMLImageElement; side: HTMLCanvasElement } | null>(null);
+  const hardwareImgs = useRef<{ id: string; pull: HTMLImageElement; tooth: HTMLImageElement; side: HTMLCanvasElement; tw: number; th: number } | null>(null);
   const needsDraw = useRef(true);
 
   const wall: Wall = wallIdx < WALLS.length ? WALLS[wallIdx] ?? WALLS[0] : { id: "custom", name: "Custom", src: jjk, cover: custom ?? coverCursed, tape: "#2a2a2a", tapeDark: "#000", emblem: "★", glow: "#f1c75b" };
@@ -132,7 +132,9 @@ export function ZipperLock() {
       const pull = new Image(), tooth = new Image();
       const ready = () => {
         if (active && pull.complete && pull.naturalWidth && tooth.complete && tooth.naturalWidth) {
-          hardwareImgs.current = { id: wall.id, pull, tooth, side: silhouette(tooth, 68, 44) };
+          // keep each photo tooth's real proportions so teeth interlock instead of stretching
+          const tw = 30, th = Math.min(30, Math.max(14, tw * tooth.naturalHeight / tooth.naturalWidth));
+          hardwareImgs.current = { id: wall.id, pull, tooth, side: silhouette(tooth, 68, Math.round(68 * th / tw)), tw, th };
           needsDraw.current = true;
         }
       };
@@ -193,7 +195,7 @@ export function ZipperLock() {
       src.start();
     };
     const toothTick = () => {
-      const idx = Math.floor(sliderY() / (tapeRef.current.hardware ? 22 : SPACING));
+      const idx = Math.floor(sliderY() / (tapeRef.current.hardware ? 11 : SPACING));
       if (idx !== s.lastTooth) {
         click();
         if (idx % 2 === 0 && settingsRef.current.haptics && navigator.vibrate) navigator.vibrate(4);
@@ -346,7 +348,8 @@ export function ZipperLock() {
         ctx.restore();
       }
       // brass teeth
-      const spacing = SPACING;
+      // photo teeth alternate sides, each side stepping one tooth height, so they mesh like a real chain
+      const spacing = hardware ? hardware.th * 0.5 : SPACING;
       const n = Math.ceil(H / spacing) + 1;
       for (let i = 0; i < n; i++) {
         const y = i * spacing;
@@ -363,19 +366,19 @@ export function ZipperLock() {
         // extruded thickness + cast shadow (cheap: offset silhouettes, no blur)
         const sideImg = hardware ? hardware.side : !skin.hardware ? toothSide : null;
         if (sideImg) {
-          const [sx, sy, sw, shh] = hardware ? [-25, -11, 34, 22] : [-16, -5.5, 22, 11];
+          const [sx, sy, sw, shh] = hardware ? [-hardware.tw + 6, -hardware.th / 2, hardware.tw, hardware.th] : [-16, -5.5, 22, 11];
           ctx.globalAlpha *= 0.5; ctx.drawImage(sideImg, sx - side * 5, sy + 9, sw, shh); ctx.globalAlpha /= 0.5;
           for (let k = 5; k >= 1; k--) ctx.drawImage(sideImg, sx - side * k * 0.6, sy + k * 0.9, sw, shh);
         }
         if (hardware) {
           if (skin.id === "lava") { ctx.shadowColor = glow; ctx.shadowBlur = 8; ctx.shadowOffsetX = ctx.shadowOffsetY = 0; }
-          ctx.drawImage(hardware.tooth, -25, -11, 34, 22);
+          ctx.drawImage(hardware.tooth, -hardware.tw + 6, -hardware.th / 2, hardware.tw, hardware.th);
         } else if (!skin.hardware) {
           ctx.drawImage(tooth, -16, -5.5, 22, 11);
         }
         if (hardware || !skin.hardware) {
           // strong bevel: bright specular ridge on top, dark rim below
-          const tw = hardware ? 30 : 20, tx = hardware ? -23 : -15, th = hardware ? 8 : 4.5;
+          const tw = hardware ? hardware.tw - 4 : 20, tx = hardware ? -hardware.tw + 8 : -15, th = hardware ? hardware.th * 0.36 : 4.5;
           ctx.globalCompositeOperation = "lighter";
           ctx.fillStyle = "rgba(255,250,225,0.55)";
           ctx.beginPath(); ctx.ellipse(tx + tw * 0.55, -th * 0.55, tw * 0.38, 1.3, 0, 0, Math.PI * 2); ctx.fill();
