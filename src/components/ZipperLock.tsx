@@ -16,7 +16,7 @@ import { Button } from "@/components/ui/button";
 import { PHOTO_SKINS, type PhotoHardware } from "@/lib/photo-skins";
 import { progressAtPointer, releaseMode, ZIPPER_TOP } from "@/lib/zipper-motion";
 import { useSkinAccess } from "@/hooks/use-skin-access";
-import { canUseSkin, countdown } from "@/lib/skin-access";
+import { canUseSkin, countdown, FREE_SKIN_COUNT } from "@/lib/skin-access";
 import { DEFAULT_SETTINGS, SETTINGS_KEY, formatClock, idleBounce, parseSettings, type LockSettings } from "@/lib/lock-settings";
 import { StatusBar } from "@/components/StatusBar";
 import { Switch } from "@/components/ui/switch";
@@ -608,7 +608,7 @@ export function ZipperLock() {
                   <img src={w.preview ?? w.cover} alt="" loading="lazy" decoding="async" width={120} height={160} className="aspect-[3/4] max-h-48 w-full object-cover" />
                   <div className="w-full whitespace-normal px-1 py-2 text-center text-xs">{w.name}
                     <span className="mt-1 flex min-h-4 items-center justify-center gap-1 text-[10px] text-primary">
-                      {i < 3 ? "Free" : canUseSkin(i, w.id, access.grants, access.clock)
+                      {i < FREE_SKIN_COUNT ? "Free" : canUseSkin(i, w.id, access.grants, access.clock)
                         ? <><Clock className="h-3 w-3" /><span className="tabular-nums">{countdown(access.grants[w.id] ?? 0, access.clock)}</span></>
                         : <><Lock className="h-3 w-3" />Watch ad · 24h</>}
                     </span>

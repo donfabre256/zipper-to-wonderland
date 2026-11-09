@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { BANNER_REFRESH_MS, canUseSkin, countdown, grantSkin, parseGrants } from "./skin-access";
 
 describe("skin monetization rules", () => {
-  it("allows exactly the first three skins without a reward", () => {
-    expect([0, 1, 2, 3, 4].map(i => canUseSkin(i, `skin-${i}`, {}, 1000))).toEqual([true, true, true, false, false]);
+  it("allows only the first skin without a reward", () => {
+    expect([0, 1, 2, 3, 4].map(i => canUseSkin(i, `skin-${i}`, {}, 1000))).toEqual([true, false, false, false, false]);
   });
   it("grants only the rewarded skin for exactly 24 hours", () => {
     const grants = grantSkin({}, "frost", 1000);

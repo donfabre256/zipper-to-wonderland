@@ -14,3 +14,6 @@
 - [x] Bolder zipper depth and shadows on phone
 - [x] Brighter skins (round 2)
 - [x] Speed up skins with lightweight cinematic covers/previews, shared responsive URLs, and bounded processed-cover reuse.
+- [x] Connect provided AdMob IDs to real Android skin-pack cards, preserving Unity rewards/banner and web simulation.
+- [x] Verify web card lifecycle, test-ad defaults, and rewarded flow; Android compilation/device checks remain in the existing blocked task above (SDK/JDK/Gradle unavailable locally).
+- [x] Make only the first skin free and require rewarded access for every other skin.

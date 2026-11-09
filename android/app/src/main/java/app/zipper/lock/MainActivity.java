@@ -16,6 +16,7 @@ import android.widget.LinearLayout;
 public class MainActivity extends Activity {
     private WebView web;
     private UnityAdsBridge ads;
+    private AdMobNativeBridge nativeAds;
     private android.webkit.ValueCallback<Uri[]> fileCallback;
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -49,7 +50,15 @@ public class MainActivity extends Activity {
                 return true;
             }
         });
-        layout.addView(web, new LinearLayout.LayoutParams(-1, 0, 1));
+        android.widget.FrameLayout webFrame = new android.widget.FrameLayout(this);
+        webFrame.addView(web, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        android.widget.FrameLayout nativeHost = new android.widget.FrameLayout(this);
+        webFrame.addView(nativeHost, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        layout.addView(webFrame, new LinearLayout.LayoutParams(-1, 0, 1));
+        Button privacy = new Button(this); privacy.setText("Ad privacy choices"); privacy.setVisibility(android.view.View.GONE);
+        layout.addView(privacy);
+        nativeAds = new AdMobNativeBridge(this, nativeHost, privacy);
+        web.addJavascriptInterface(nativeAds, "AdMobBridge");
         LinearLayout bannerHost = new LinearLayout(this);
         bannerHost.setGravity(android.view.Gravity.CENTER);
         bannerHost.setVisibility(android.view.View.GONE);
@@ -58,6 +67,7 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(ads, "AndroidBridge");
         setContentView(layout);
         ads.initialize();
+        nativeAds.initialize();
         web.loadUrl(BuildConfig.APP_URL);
     }
     static void configure(WebView view) {
@@ -80,10 +90,12 @@ public class MainActivity extends Activity {
     }
     @Override protected void onDestroy() {
         if (ads != null) ads.destroy();
+        if (nativeAds != null) nativeAds.destroy();
+        if (web != null) web.removeJavascriptInterface("AdMobBridge");
         if (fileCallback != null) fileCallback.onReceiveValue(null);
         if (web != null) web.destroy();
         super.onDestroy();
     }
-    @Override protected void onResume() { super.onResume(); if (ads != null) ads.onResume(); }
-    @Override protected void onStop() { if (ads != null) ads.onStop(); super.onStop(); }
+    @Override protected void onResume() { super.onResume(); if (ads != null) ads.onResume(); if (nativeAds != null) nativeAds.onResume(); }
+    @Override protected void onStop() { if (ads != null) ads.onStop(); if (nativeAds != null) nativeAds.onStop(); super.onStop(); }
 }
