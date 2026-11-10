@@ -14,4 +14,4 @@
 - Skin cover loading uses a three-entry LRU of processed canvases and the same responsive URL for fabric and wallpaper to avoid duplicate downloads and repeated filtering.
 - Pointer tracking and release thresholds live in the tested zipper-motion module; dragging follows pointer coordinates directly while easing applies only after release.
 - Skin access rules live in the tested skin-access module; localStorage rewards remain client-side access, not trusted production ad verification.
-- Android is a native Jetpack Compose app (MainActivity.kt + ZipperScreen.kt); no WebView bridges or ad SDKs are bundled, so keep build.gradle dependencies in sync with any Java/Kotlin sources added.
+- Android is a native Jetpack Compose app (MainActivity.kt + ZipperScreen.kt); live AdMob native ads render via SDK-owned NativeAdView in Compose AndroidView (play-services-ads), so keep build.gradle dependencies in sync with any Java/Kotlin sources added.
