@@ -33,7 +33,12 @@ public class MainActivity extends Activity {
                 requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
                 return;
             }
-            startForegroundService(new Intent(this, LockScreenService.class));
+        if (Build.VERSION.SDK_INT >= 26) {
+    startForegroundService(new Intent(this, LockScreenService.class));
+} else {
+    startService(new Intent(this, LockScreenService.class));
+}
+
         });
         Button stop = new Button(this);
         stop.setText("Disable zipper overlay");
