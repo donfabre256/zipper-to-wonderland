@@ -14,6 +14,4 @@
 - Skin cover loading uses a three-entry LRU of processed canvases and the same responsive URL for fabric and wallpaper to avoid duplicate downloads and repeated filtering.
 - Pointer tracking and release thresholds live in the tested zipper-motion module; dragging follows pointer coordinates directly while easing applies only after release.
 - Skin access rules live in the tested skin-access module; localStorage rewards remain client-side access, not trusted production ad verification.
-- Android is a separate Java WebView shell loading the published HTTPS app, with an explicitly opt-in foreground overlay service; never bundle TanStack SSR output as static Android assets.
-- Unity Ads runs only in MainActivity via AndroidBridge with correlated one-shot reward callbacks; overlays expose no ad bridge, avoiding ads over other apps, and web previews retain the simulation.
-- AdMob native cards use SDK-owned NativeAdView assets in a main-activity overlay aligned to fully visible web slots; UMP gates requests, separate test-mode configuration protects development, and slots clean up on scroll/dismiss/stop. Never render AdMob assets or clicks in HTML or expose the bridge in the lock-screen service.
+- Android is a native Jetpack Compose app (MainActivity.kt + ZipperScreen.kt); no WebView bridges or ad SDKs are bundled, so keep build.gradle dependencies in sync with any Java/Kotlin sources added.
