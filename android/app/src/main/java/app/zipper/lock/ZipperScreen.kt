@@ -58,8 +58,14 @@ import kotlin.math.min
 private const val UNLOCK_THRESHOLD = 0.8f
 
 /** "res:name" -> bundled drawable, otherwise a web URL. */
-fun skinModel(context: Context, src: String): Any =
-    if (src.startsWith("res:")) context.resources.getIdentifier(src.removePrefix("res:"), "drawable", context.packageName) else src
+ fun skinModel(context: Context, src: String): Any {
+    if (src.startsWith("res:")) return context.resources.getIdentifier(src.removePrefix("res:"), "drawable", context.packageName)
+    val name = "web_" + src.substringAfterLast('/').substringBeforeLast('.').lowercase().replace('-', '_')
+    val id = context.resources.getIdentifier(name, "drawable", context.packageName)
+    return if (id != 0) id else src
+}
+
+
 
 private suspend fun loadBitmap(context: Context, loader: ImageLoader, src: String): ImageBitmap? {
     val req = ImageRequest.Builder(context).data(skinModel(context, src)).allowHardware(false).build()
