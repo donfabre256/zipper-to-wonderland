@@ -9,8 +9,6 @@ permissions:
 jobs:
   apk:
     runs-on: ubuntu-latest
-    env:
-      ZIPPER_APP_URL: ${{ vars.ZIPPER_APP_URL || 'https://zipper-to-wonderland.lovable.app' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -23,6 +21,16 @@ jobs:
           gradle-version: '8.11.1'
       - name: Install Android SDK
         run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Bundle skin images for offline use
+        run: |
+          D=android/app/src/main/res/drawable-nodpi
+          mkdir -p $D
+          grep -oE 'https://[^"]+\.(png|webp|jpg)' android/app/src/main/java/app/zipper/lock/PhotoSkins.kt | sort -u | while read url; do
+            f=$(basename "$url"); ext="${f##*.}"
+            name=$(echo "${f%.*}" | tr 'A-Z-' 'a-z_')
+            curl -fsSL "$url" -o "$D/web_${name}.${ext}"
+          done
+          ls $D | wc -l
       - name: Compile debug APK
         working-directory: android
         run: gradle --no-daemon assembleDebug
