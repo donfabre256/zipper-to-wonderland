@@ -96,6 +96,8 @@ fun ZipperScreen(onUnlocked: () -> Unit = {}) {
         val now = SystemClockCompat.elapsedRealtime()
         if (!force && now - lastHapticAt < 32L) return
         lastHapticAt = now
+                ZipSound.tick()
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) vibrator?.vibrate(VibrationEffect.createOneShot(6, 60))
         else @Suppress("DEPRECATION") vibrator?.vibrate(6)
     }
