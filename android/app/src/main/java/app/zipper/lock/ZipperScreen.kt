@@ -119,8 +119,8 @@ fun ZipperScreen(onUnlocked: () -> Unit = {}) {
             val h = constraints.maxHeight.toFloat()
             val top = with(density) { 46.dp.toPx() }
             val range = (h - top - with(density) { 150.dp.toPx() }).coerceAtLeast(1f)
-            val pullH = with(density) { 140.dp.toPx() }
-            val toothW = with(density) { 30.dp.toPx() }
+            val pullH = with(density) { 210.dp.toPx() }
+            val toothW = with(density) { 50.dp.toPx() }
 
             Canvas(
                 Modifier.fillMaxSize().pointerInput(range, w, top, pullH) {
