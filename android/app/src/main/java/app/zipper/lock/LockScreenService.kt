@@ -16,8 +16,10 @@ import android.os.IBinder
 class LockScreenService : Service() {
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action == Intent.ACTION_SCREEN_OFF || intent.action == Intent.ACTION_SCREEN_ON) {
-                context.startActivity(
+            when (intent.action) {
+                // Prepare artwork without waking the display or launching a background activity.
+                Intent.ACTION_SCREEN_OFF -> SkinImageCache.preloadSelected(context)
+                Intent.ACTION_SCREEN_ON -> context.startActivity(
                     Intent(context, MainActivity::class.java).addFlags(
                         Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NO_ANIMATION
                     )

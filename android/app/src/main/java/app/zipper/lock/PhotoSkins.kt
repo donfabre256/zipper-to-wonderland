@@ -1,6 +1,6 @@
 package app.zipper.lock
 
-/** Same photo skins as the web app; pictures are reused from the web CDN or bundled res/drawable-nodpi. */
+/** Same photo skins as the web app; every picture has a lightweight bundled res/drawable-nodpi copy. */
 data class PhotoSkin(val id: String, val name: String, val cover: String, val preview: String, val pull: String, val tooth: String)
 
 val PHOTO_SKINS = listOf(

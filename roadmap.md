@@ -17,3 +17,7 @@
 - [x] Connect provided AdMob IDs to real Android skin-pack cards, preserving Unity rewards/banner and web simulation.
 - [x] Verify web card lifecycle, test-ad defaults, and rewarded flow; Android compilation/device checks remain in the existing blocked task above (SDK/JDK/Gradle unavailable locally).
 - [x] Make only the first skin free and require rewarded access for every other skin.
+- [x] Make native unzipping track the finger smoothly and improve photo zipper appearance.
+- [x] Bundle lightweight skin artwork and preload the selected skin for faster, reliable loading.
+- [x] Keep the lock activity warm while the screen is off and reopen it immediately on screen-on.
+- [x] Run all 34 web/configuration tests and validate every bundled image; GitHub APK/device checks remain blocked above.

@@ -15,5 +15,6 @@
 - Pointer tracking and release thresholds live in the tested zipper-motion module; dragging follows pointer coordinates directly while easing applies only after release.
 - Skin access rules live in the tested skin-access module; localStorage rewards remain client-side access, not trusted production ad verification.
 - Android is a native Jetpack Compose app (MainActivity.kt + ZipperScreen.kt); live AdMob native ads render via SDK-owned NativeAdView in Compose AndroidView (play-services-ads), so keep build.gradle dependencies in sync with any Java/Kotlin sources added.
-- Android photo skins (PhotoSkins.kt) are generated from src/lib/photo-skins.ts: CDN pictures load from the published domain via Coil, the three local fabrics are copied into res/drawable-nodpi; why: reuse existing pictures without bundling 20+ MB.
+- Android photo skins (PhotoSkins.kt) are generated from src/lib/photo-skins.ts, with lightweight WebP covers, previews, teeth, and pullers bundled in res/drawable-nodpi; why: every skin loads offline without relying on the published website.
+- Android keeps a process-wide three-skin decoded bitmap cache and preloads the selected skin on screen-off; the screen-on receiver opens the warm activity without turning the screen on at screen-off.
 - Android skin access (SkinAccess.kt) mirrors src/lib/skin-access.ts in SharedPreferences; rewarded unlocks use AdMob RewardedAd (RewardedAds.kt).

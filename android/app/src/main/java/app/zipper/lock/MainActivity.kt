@@ -88,7 +88,15 @@ class MainActivity : ComponentActivity() {
 
     private fun goHome() {
         startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        finish()
+        // Keep the locked zipper activity and its decoded artwork warm for the next screen-on.
+        moveTaskToBack(true)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        SkinImageCache.preloadSelected(this)
+        showOverLockScreen()
+        goFullScreen()
     }
 
     private fun goFullScreen() {
