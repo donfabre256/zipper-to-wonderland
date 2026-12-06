@@ -70,8 +70,9 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             km.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
                 override fun onDismissSucceeded() { goHome() }
-                override fun onDismissError() { goHome() }
-                override fun onDismissCancelled() { /* user backed out: zipper stays closed */ }
+                override fun onDismissError() { moveTaskToBack(true) }
+                // Never trap the user: hand over to the phone's own lock screen.
+                override fun onDismissCancelled() { moveTaskToBack(true) }
             })
         } else {
             @Suppress("DEPRECATION")
@@ -113,5 +114,8 @@ class MainActivity : ComponentActivity() {
     }
 
     @Deprecated("Lock screen ignores back")
-    override fun onBackPressed() { /* stay locked until unzipped */ }
+    override fun onBackPressed() {
+        // Safety exit: the phone's own lock (PIN/pattern) still protects the device.
+        moveTaskToBack(true)
+    }
 }

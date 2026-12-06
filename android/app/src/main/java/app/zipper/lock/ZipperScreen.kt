@@ -32,6 +32,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
@@ -86,6 +87,11 @@ fun ZipperScreen(onUnlocked: () -> Unit = {}) {
     val progress = remember { Animatable(0f) }
     val swing = remember { Animatable(0f) }
     var dragging by remember { mutableStateOf(false) }
+    // Finger position while dragging; pointer scopes cannot call Animatable suspend functions.
+    var dragP by remember { mutableFloatStateOf(0f) }
+    var dragSwing by remember { mutableFloatStateOf(0f) }
+    val shownP = if (dragging) dragP else progress.value
+    val shownSwing = if (dragging) dragSwing else swing.value
     var showPack by remember { mutableStateOf(false) }
     var pendingUnlock by remember { mutableStateOf<PhotoSkin?>(null) }
     var accessTick by remember { mutableIntStateOf(0) }
@@ -96,8 +102,7 @@ fun ZipperScreen(onUnlocked: () -> Unit = {}) {
         val now = SystemClockCompat.elapsedRealtime()
         if (!force && now - lastHapticAt < 32L) return
         lastHapticAt = now
-                ZipSound.tick()
-
+        ZipSound.tick()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) vibrator?.vibrate(VibrationEffect.createOneShot(6, 60))
         else @Suppress("DEPRECATION") vibrator?.vibrate(6)
     }
@@ -135,8 +140,10 @@ fun ZipperScreen(onUnlocked: () -> Unit = {}) {
                         ) return@awaitEachGesture
 
                         down.consume()
+                        dragP = progress.value
+                        dragSwing = 0f
                         dragging = true
-                        bounce.stop()
+                        scope.launch { bounce.snapTo(0f) }
                         tick(force = true)
                         val grab = down.position.y - pullY
                         var lastY = down.position.y
@@ -149,18 +156,24 @@ fun ZipperScreen(onUnlocked: () -> Unit = {}) {
                             val velocity = change.position.y - lastY
                             lastY = change.position.y
                             // Direct updates in the gesture coroutine keep the slider under the finger.
-                            progress.snapTo(p)
-                            swing.snapTo((-velocity * 0.75f).coerceIn(-22f, 22f))
+                            dragP = p
+                            dragSwing = (-velocity * 0.75f).coerceIn(-22f, 22f)
                             val tooth = (p * 60).toInt()
                             if (tooth != lastTooth) {
                                 lastTooth = tooth
                                 if (tooth % 2 == 0) tick()
                             }
                         }
-                        dragging = false
-                        scope.launch { swing.animateTo(0f, spring(dampingRatio = 0.25f, stiffness = 60f)) }
+                        val releasedAt = dragP
+                        val releasedSwing = dragSwing
                         scope.launch {
-                            if (progress.value >= UNLOCK_THRESHOLD) {
+                            swing.snapTo(releasedSwing)
+                            swing.animateTo(0f, spring(dampingRatio = 0.25f, stiffness = 60f))
+                        }
+                        scope.launch {
+                            progress.snapTo(releasedAt)
+                            dragging = false
+                            if (releasedAt >= UNLOCK_THRESHOLD) {
                                 progress.animateTo(1f, tween(170, easing = FastOutSlowInEasing))
                                 onUnlocked()
                                 progress.snapTo(0f)
@@ -171,13 +184,13 @@ fun ZipperScreen(onUnlocked: () -> Unit = {}) {
                     }
                 }
             ) {
-                val pullY = top + progress.value * range + bounce.value * 18f
+                val pullY = top + shownP * range + bounce.value * 18f
                 val cx = w / 2
                 val openAt = { y: Float ->
                     if (y >= pullY) 0f
                     else {
                         val t = ((pullY - y) / pullY.coerceAtLeast(1f)).coerceIn(0f, 1f)
-                        cx * (progress.value.coerceIn(0f, 1f) * 1.25f) * t.pow(0.85f)
+                        cx * (shownP.coerceIn(0f, 1f) * 1.25f) * t.pow(0.85f)
                     }
                 }
 
@@ -225,7 +238,7 @@ fun ZipperScreen(onUnlocked: () -> Unit = {}) {
                     val pw = ph * pull.width / pull.height
                     val pullOrigin = IntOffset((cx - pw / 2).toInt(), (pullY - ph * 0.15f).toInt())
                     val pullSize = IntSize(pw.toInt().coerceAtLeast(1), ph.toInt().coerceAtLeast(1))
-                    rotate(swing.value, Offset(cx, pullY)) {
+                    rotate(shownSwing, Offset(cx, pullY)) {
                         drawImage(
                             current.pullShadow, IntOffset.Zero,
                             IntSize(current.pullShadow.width, current.pullShadow.height),
