@@ -41,4 +41,5 @@ dependencies {
     implementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.8.7'
     implementation 'com.google.android.gms:play-services-ads:23.6.0'
     implementation 'io.coil-kt:coil-compose:2.7.0'
+    implementation 'com.unity3d.ads:unity-ads:4.12.5'
 }

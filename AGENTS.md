@@ -17,6 +17,6 @@
 - Android is a native Jetpack Compose app (MainActivity.kt + ZipperScreen.kt); live AdMob native ads render via SDK-owned NativeAdView in Compose AndroidView (play-services-ads), so keep build.gradle dependencies in sync with any Java/Kotlin sources added.
 - Android photo skins (PhotoSkins.kt) are generated from src/lib/photo-skins.ts, with lightweight WebP covers, previews, teeth, and pullers bundled in res/drawable-nodpi; why: every skin loads offline without relying on the published website.
 - Android keeps a process-wide three-skin decoded bitmap cache and preloads the selected skin on screen-off; the screen-on receiver opens the warm activity without turning the screen on at screen-off.
-- Android skin access (SkinAccess.kt) mirrors src/lib/skin-access.ts in SharedPreferences; rewarded unlocks use AdMob RewardedAd (RewardedAds.kt).
+- Android skin access (SkinAccess.kt) mirrors src/lib/skin-access.ts in SharedPreferences; rewarded unlocks use Unity Ads (game 800418475, placement BP_Rewarded_Android, live mode) in RewardedAds.kt.
 - Android drag gestures write plain Compose state (dragP) inside awaitEachGesture and launch Animatable work via scope; why: AwaitPointerEventScope is @RestrictsSuspension, so calling snapTo/stop there breaks the APK build.
 - Android lock screen never traps the user: dismiss cancel/error and Back move the task back so the phone's own lock takes over.

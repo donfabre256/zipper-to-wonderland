@@ -39,6 +39,7 @@ class MainActivity : ComponentActivity() {
         }
 
         MobileAds.initialize(this) {}
+        initUnityAds(this)
 
         setContent {
             MaterialTheme {
