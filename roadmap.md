@@ -21,3 +21,4 @@
 - [x] Bundle lightweight skin artwork and preload the selected skin for faster, reliable loading.
 - [x] Keep the lock activity warm while the screen is off and reopen it immediately on screen-on.
 - [x] Run all 34 web/configuration tests and validate every bundled image; GitHub APK/device checks remain blocked above.
+- [x] Stop the zipper immediately returning after unlock: one wake per screen-off, no premature reset, and reliable exits; GitHub APK/device verification remains blocked above.

@@ -15,10 +15,25 @@ it("bundles every remote skin cover, preview, puller, and tooth for offline load
   expect(missing).toEqual([]);
 });
 
-it("preloads on screen-off without launching the activity until screen-on", () => {
+it("arms exactly one automatic zipper launch after each screen-off", () => {
   const service = readFileSync("android/app/src/main/java/app/zipper/lock/LockScreenService.kt", "utf8");
-  const screenOff = service.match(/Intent\.ACTION_SCREEN_OFF -> ([^\n]+)/)?.[1];
-  const screenOn = service.match(/Intent\.ACTION_SCREEN_ON -> ([^\n]+)/)?.[1];
-  expect(screenOff).toBe("SkinImageCache.preloadSelected(context)");
-  expect(screenOn).toContain("context.startActivity(");
+  expect(service).toMatch(/ACTION_SCREEN_OFF -> \{\s*armForNextWake\(context\)\s*SkinImageCache\.preloadSelected\(context\)/);
+  expect(service).toMatch(/ACTION_SCREEN_ON -> if \(consumeWake\(context\)\)/);
+  expect(service).toContain("putBoolean(ARMED, false).commit()");
+});
+
+it("keeps the zipper open during handover instead of immediately resetting it", () => {
+  const zipper = readFileSync("android/app/src/main/java/app/zipper/lock/ZipperScreen.kt", "utf8");
+  expect(zipper).not.toMatch(/onUnlocked\(\)\s*progress\.snapTo\(0f\)/);
+  expect(zipper).toContain("LaunchedEffect(resetKey)");
+  expect(zipper).toContain('"Open phone"');
+});
+
+it("releases automatic relocking on every Android exit path", () => {
+  const activity = readFileSync("android/app/src/main/java/app/zipper/lock/MainActivity.kt", "utf8");
+  expect(activity).toMatch(/onDismissError\(\) \{ exitToPhoneLock\(\) \}/);
+  expect(activity).toMatch(/onDismissCancelled\(\) \{ exitToPhoneLock\(\) \}/);
+  expect(activity).toMatch(/private fun goHome\(\) \{\s*openingPhone = false\s*LockScreenService\.releaseUntilNextScreenOff\(this\)/);
+  expect(activity).toMatch(/override fun onBackPressed\(\) \{\s*\/\/ Safety exit[^\n]*\s*openingPhone = false\s*LockScreenService\.releaseUntilNextScreenOff\(this\)/);
+  expect(activity).not.toContain("tries++ > 200");
 });

@@ -65,7 +65,7 @@ fun skinModel(context: Context, src: String): Any {
 }
 
 @Composable
-fun ZipperScreen(onUnlocked: () -> Unit = {}) {
+fun ZipperScreen(resetKey: Int = 0, onUnlocked: () -> Unit = {}) {
     val context = LocalContext.current
     val activity = context as? Activity
     val vibrator = remember { context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator }
@@ -97,6 +97,16 @@ fun ZipperScreen(onUnlocked: () -> Unit = {}) {
     var accessTick by remember { mutableIntStateOf(0) }
     var lastTooth by remember { mutableIntStateOf(0) }
     var lastHapticAt by remember { mutableLongStateOf(0L) }
+
+    // Only a genuinely new lock cycle closes the zipper. Unlock handover leaves it fully open.
+    LaunchedEffect(resetKey) {
+        dragging = false
+        dragP = 0f
+        dragSwing = 0f
+        lastTooth = 0
+        progress.snapTo(0f)
+        swing.snapTo(0f)
+    }
 
     fun tick(force: Boolean = false) {
         val now = SystemClockCompat.elapsedRealtime()
@@ -176,7 +186,6 @@ fun ZipperScreen(onUnlocked: () -> Unit = {}) {
                             if (releasedAt >= UNLOCK_THRESHOLD) {
                                 progress.animateTo(1f, tween(170, easing = FastOutSlowInEasing))
                                 onUnlocked()
-                                progress.snapTo(0f)
                             } else {
                                 progress.animateTo(0f, spring(dampingRatio = 0.6f, stiffness = 220f))
                             }
@@ -266,6 +275,13 @@ fun ZipperScreen(onUnlocked: () -> Unit = {}) {
                     .padding(horizontal = 16.dp, vertical = 6.dp)
             )
         }
+
+        Text(
+            "Open phone", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(start = 18.dp, bottom = 120.dp)
+                .background(Color.Black.copy(0.5f), RoundedCornerShape(20.dp)).clickable { onUnlocked() }
+                .padding(horizontal = 14.dp, vertical = 8.dp)
+        )
 
         Text(
             "🎨 Skins", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,

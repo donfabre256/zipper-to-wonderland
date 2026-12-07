@@ -6,7 +6,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.Handler
 import android.provider.Settings
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -16,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.core.view.WindowCompat
@@ -24,6 +24,8 @@ import androidx.core.view.WindowInsetsControllerCompat
 import com.google.android.gms.ads.MobileAds
 
 class MainActivity : ComponentActivity() {
+    private val lockRevision = mutableIntStateOf(0)
+    private var openingPhone = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -44,7 +46,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme {
                 Box(modifier = Modifier.fillMaxSize()) {
-                    ZipperScreen(onUnlocked = { unlockToPhone() })
+                    ZipperScreen(resetKey = lockRevision.intValue, onUnlocked = { unlockToPhone() })
                     NativeAdCard(
                         modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding()
                     )
@@ -66,36 +68,47 @@ class MainActivity : ComponentActivity() {
 
     /** After unzipping: go straight to PIN/pattern/password (swipe lock is skipped). */
     private fun unlockToPhone() {
+        if (openingPhone) return
+        openingPhone = true
         val km = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
         if (!km.isKeyguardLocked) { goHome(); return }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            km.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
-                override fun onDismissSucceeded() { goHome() }
-                override fun onDismissError() { moveTaskToBack(true) }
-                // Never trap the user: hand over to the phone's own lock screen.
-                override fun onDismissCancelled() { moveTaskToBack(true) }
-            })
+            try {
+                km.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
+                    override fun onDismissSucceeded() { goHome() }
+                    override fun onDismissError() { exitToPhoneLock() }
+                    // Never trap the user: hand over to the phone's own lock screen.
+                    override fun onDismissCancelled() { exitToPhoneLock() }
+                })
+            } catch (_: SecurityException) {
+                exitToPhoneLock()
+            }
         } else {
+            // Android 7 only dismisses an insecure keyguard; a secure one still remains in front.
             @Suppress("DEPRECATION")
             window.addFlags(WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD)
-            val h = Handler(mainLooper)
-            var tries = 0
-            h.postDelayed(object : Runnable {
-                override fun run() {
-                    if (!km.isKeyguardLocked || tries++ > 200) goHome() else h.postDelayed(this, 300)
-                }
-            }, 300)
+            goHome()
         }
     }
 
+    private fun exitToPhoneLock() {
+        openingPhone = false
+        LockScreenService.releaseUntilNextScreenOff(this)
+        moveTaskToBack(true)
+    }
+
     private fun goHome() {
+        openingPhone = false
+        LockScreenService.releaseUntilNextScreenOff(this)
         startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        // Keep the locked zipper activity and its decoded artwork warm for the next screen-on.
+        // Keep the unlocked zipper activity and its decoded artwork warm for the next screen-on.
         moveTaskToBack(true)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        openingPhone = false
+        lockRevision.intValue += 1
         SkinImageCache.preloadSelected(this)
         showOverLockScreen()
         goFullScreen()
@@ -114,9 +127,11 @@ class MainActivity : ComponentActivity() {
         if (hasFocus) goFullScreen()
     }
 
-    @Deprecated("Lock screen ignores back")
+    @Deprecated("Back is an emergency exit to the phone's own lock or home screen")
     override fun onBackPressed() {
         // Safety exit: the phone's own lock (PIN/pattern) still protects the device.
+        openingPhone = false
+        LockScreenService.releaseUntilNextScreenOff(this)
         moveTaskToBack(true)
     }
 }

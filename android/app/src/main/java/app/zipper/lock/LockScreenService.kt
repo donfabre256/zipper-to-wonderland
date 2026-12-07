@@ -14,16 +14,46 @@ import android.os.IBinder
 
 /** Listens for the power button (screen off) and shows the zipper lock over everything. */
 class LockScreenService : Service() {
+    companion object {
+        private const val PREFS = "lock_cycle"
+        private const val ARMED = "armed_for_next_screen_on"
+
+        private fun preferences(context: Context) =
+            context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+        /** A screen-off is the only event that arms another automatic zipper launch. */
+        private fun armForNextWake(context: Context) {
+            preferences(context).edit().putBoolean(ARMED, true).apply()
+        }
+
+        /** Unzipping, Back, and keyguard handover all prevent an immediate relock. */
+        fun releaseUntilNextScreenOff(context: Context) {
+            preferences(context).edit().putBoolean(ARMED, false).apply()
+        }
+
+        /** Consume duplicate screen-on broadcasts so only one activity launch can occur. */
+        private fun consumeWake(context: Context): Boolean {
+            val prefs = preferences(context)
+            if (!prefs.getBoolean(ARMED, false)) return false
+            return prefs.edit().putBoolean(ARMED, false).commit()
+        }
+    }
+
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
                 // Prepare artwork without waking the display or launching a background activity.
-                Intent.ACTION_SCREEN_OFF -> SkinImageCache.preloadSelected(context)
-                Intent.ACTION_SCREEN_ON -> context.startActivity(
-                    Intent(context, MainActivity::class.java).addFlags(
-                        Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NO_ANIMATION
+                Intent.ACTION_SCREEN_OFF -> {
+                    armForNextWake(context)
+                    SkinImageCache.preloadSelected(context)
+                }
+                Intent.ACTION_SCREEN_ON -> if (consumeWake(context)) {
+                    context.startActivity(
+                        Intent(context, MainActivity::class.java).addFlags(
+                            Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NO_ANIMATION
+                        )
                     )
-                )
+                }
             }
         }
     }
