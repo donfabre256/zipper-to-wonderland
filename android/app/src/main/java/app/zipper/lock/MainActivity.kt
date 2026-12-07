@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.core.view.WindowCompat
@@ -25,11 +26,17 @@ import com.google.android.gms.ads.MobileAds
 
 class MainActivity : ComponentActivity() {
     private val lockRevision = mutableIntStateOf(0)
+    private val lockMode = mutableStateOf(LockMode.WAKE_TO_ZIPPER)
     private var openingPhone = false
+    private var verifiedForCycle = false
+    private var authenticationInProgress = false
+    private var pendingLegacyAuthentication: ((Boolean) -> Unit)? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        lockMode.value = LockSettings.mode(this)
         showOverLockScreen()
+        applyLockWindowMode()
         goFullScreen()
 
         val serviceIntent = Intent(this, LockScreenService::class.java)
@@ -46,7 +53,18 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme {
                 Box(modifier = Modifier.fillMaxSize()) {
-                    ZipperScreen(resetKey = lockRevision.intValue, onUnlocked = { unlockToPhone() })
+                    ZipperScreen(
+                        resetKey = lockRevision.intValue,
+                        mode = lockMode.value,
+                        onUnlocked = { unlockToPhone() },
+                        onAuthenticate = { result -> authenticateBeforeUnzip(result) },
+                        onModeChange = { mode ->
+                            LockSettings.setMode(this, mode)
+                            lockMode.value = mode
+                            verifiedForCycle = false
+                            applyLockWindowMode()
+                        },
+                    )
                     NativeAdCard(
                         modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding()
                     )
@@ -66,12 +84,95 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun applyLockWindowMode() {
+        if (lockMode.value == LockMode.ALWAYS_ON) {
+            // Android cannot draw on a powered-off display; this keeps the black lock screen visible instead.
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+
+    /** In verify-first mode the first pull attempt asks for the phone's own fingerprint or PIN. */
+    private fun authenticateBeforeUnzip(onResult: (Boolean) -> Unit) {
+        if (lockMode.value != LockMode.VERIFY_BEFORE_UNZIP || verifiedForCycle) {
+            onResult(true)
+            return
+        }
+        if (authenticationInProgress) return
+        val km = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
+        if (!km.isKeyguardLocked || !km.isKeyguardSecure) {
+            verifiedForCycle = true
+            onResult(true)
+            return
+        }
+
+        authenticationInProgress = true
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            try {
+                km.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
+                    override fun onDismissSucceeded() {
+                        authenticationInProgress = false
+                        verifiedForCycle = true
+                        onResult(true)
+                    }
+
+                    override fun onDismissError() {
+                        authenticationInProgress = false
+                        onResult(false)
+                    }
+
+                    override fun onDismissCancelled() {
+                        authenticationInProgress = false
+                        onResult(false)
+                    }
+                })
+            } catch (_: SecurityException) {
+                authenticationInProgress = false
+                onResult(false)
+            }
+        } else {
+            val intent = km.createConfirmDeviceCredentialIntent("Unlock zipper", "Confirm your phone lock before unzipping")
+            if (intent == null) {
+                authenticationInProgress = false
+                onResult(false)
+                return
+            }
+            pendingLegacyAuthentication = onResult
+            try {
+                @Suppress("DEPRECATION")
+                startActivityForResult(intent, REQUEST_VERIFY_BEFORE_UNZIP)
+            } catch (_: Exception) {
+                authenticationInProgress = false
+                pendingLegacyAuthentication = null
+                onResult(false)
+            }
+        }
+    }
+
+    @Deprecated("Legacy credential confirmation is required on Android 7")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_VERIFY_BEFORE_UNZIP) return
+        authenticationInProgress = false
+        verifiedForCycle = resultCode == RESULT_OK
+        pendingLegacyAuthentication?.invoke(verifiedForCycle)
+        pendingLegacyAuthentication = null
+    }
+
     /** After unzipping: go straight to PIN/pattern/password (swipe lock is skipped). */
     private fun unlockToPhone() {
         if (openingPhone) return
+        if (lockMode.value == LockMode.VERIFY_BEFORE_UNZIP && verifiedForCycle) {
+            goHome()
+            return
+        }
         openingPhone = true
         val km = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
-        if (!km.isKeyguardLocked) { goHome(); return }
+        if (!km.isKeyguardLocked) {
+            goHome()
+            return
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             try {
                 km.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
@@ -93,12 +194,14 @@ class MainActivity : ComponentActivity() {
 
     private fun exitToPhoneLock() {
         openingPhone = false
+        verifiedForCycle = false
         LockScreenService.releaseUntilNextScreenOff(this)
         moveTaskToBack(true)
     }
 
     private fun goHome() {
         openingPhone = false
+        verifiedForCycle = false
         LockScreenService.releaseUntilNextScreenOff(this)
         startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         // Keep the unlocked zipper activity and its decoded artwork warm for the next screen-on.
@@ -108,9 +211,13 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         openingPhone = false
+        verifiedForCycle = false
+        authenticationInProgress = false
         lockRevision.intValue += 1
+        lockMode.value = LockSettings.mode(this)
         SkinImageCache.preloadSelected(this)
         showOverLockScreen()
+        applyLockWindowMode()
         goFullScreen()
     }
 
@@ -131,7 +238,12 @@ class MainActivity : ComponentActivity() {
     override fun onBackPressed() {
         // Safety exit: the phone's own lock (PIN/pattern) still protects the device.
         openingPhone = false
+        verifiedForCycle = false
         LockScreenService.releaseUntilNextScreenOff(this)
         moveTaskToBack(true)
+    }
+
+    companion object {
+        private const val REQUEST_VERIFY_BEFORE_UNZIP = 7301
     }
 }

@@ -1,10 +1,13 @@
 package app.zipper.lock
 
 import android.app.Activity
+import android.app.WallpaperManager
 import android.content.Context
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
+import android.text.format.DateFormat
+import android.widget.ImageView
 import android.widget.Toast
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -22,6 +25,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
@@ -46,6 +50,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -65,7 +70,13 @@ fun skinModel(context: Context, src: String): Any {
 }
 
 @Composable
-fun ZipperScreen(resetKey: Int = 0, onUnlocked: () -> Unit = {}) {
+fun ZipperScreen(
+    resetKey: Int = 0,
+    mode: LockMode = LockMode.WAKE_TO_ZIPPER,
+    onUnlocked: () -> Unit = {},
+    onAuthenticate: (onResult: (Boolean) -> Unit) -> Unit = { it(true) },
+    onModeChange: (LockMode) -> Unit = {},
+) {
     val context = LocalContext.current
     val activity = context as? Activity
     val vibrator = remember { context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator }
@@ -93,17 +104,20 @@ fun ZipperScreen(resetKey: Int = 0, onUnlocked: () -> Unit = {}) {
     val shownP = if (dragging) dragP else progress.value
     val shownSwing = if (dragging) dragSwing else swing.value
     var showPack by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
+    var verified by remember { mutableStateOf(false) }
     var pendingUnlock by remember { mutableStateOf<PhotoSkin?>(null) }
     var accessTick by remember { mutableIntStateOf(0) }
     var lastTooth by remember { mutableIntStateOf(0) }
     var lastHapticAt by remember { mutableLongStateOf(0L) }
 
-    // Only a genuinely new lock cycle closes the zipper. Unlock handover leaves it fully open.
-    LaunchedEffect(resetKey) {
+    // Only a genuinely new lock cycle or mode change closes the zipper. Unlock handover leaves it open.
+    LaunchedEffect(resetKey, mode) {
         dragging = false
         dragP = 0f
         dragSwing = 0f
         lastTooth = 0
+        verified = false
         progress.snapTo(0f)
         swing.snapTo(0f)
     }
@@ -126,11 +140,24 @@ fun ZipperScreen(resetKey: Int = 0, onUnlocked: () -> Unit = {}) {
         }
     }
 
-    val now = remember { Date() }
-    val time = remember { SimpleDateFormat("HH:mm", Locale.getDefault()).format(now) }
-    val date = remember { SimpleDateFormat("EEEE, MMMM d", Locale.getDefault()).format(now) }
+    var now by remember { mutableStateOf(Date()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            now = Date()
+            kotlinx.coroutines.delay(1000L)
+        }
+    }
+    val time = remember(now) {
+        val pattern = if (DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm a"
+        SimpleDateFormat(pattern, Locale.getDefault()).format(now)
+    }
+    val date = remember(now) { SimpleDateFormat("EEEE, MMMM d", Locale.getDefault()).format(now) }
 
-    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF0B1020), Color(0xFF1B1035), Color.Black)))) {
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        if (mode != LockMode.ALWAYS_ON) {
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF0B1020), Color(0xFF1B1035), Color.Black))))
+        }
+        WallpaperBackdrop()
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val w = constraints.maxWidth.toFloat()
             val h = constraints.maxHeight.toFloat()
@@ -143,6 +170,11 @@ fun ZipperScreen(resetKey: Int = 0, onUnlocked: () -> Unit = {}) {
                 Modifier.fillMaxSize().pointerInput(range, w, top, pullH) {
                     awaitEachGesture {
                         val down = awaitFirstDown()
+                        if (mode == LockMode.VERIFY_BEFORE_UNZIP && !verified) {
+                            down.consume()
+                            onAuthenticate { verified = it }
+                            return@awaitEachGesture
+                        }
                         val pullY = top + progress.value * range
                         if (abs(down.position.x - w / 2) > pullH * 0.7f ||
                             down.position.y < pullY - pullH * 0.3f ||
@@ -267,9 +299,21 @@ fun ZipperScreen(resetKey: Int = 0, onUnlocked: () -> Unit = {}) {
             Text(time, fontSize = 68.sp, fontWeight = FontWeight.Bold, color = Color.White)
             Text(date, fontSize = 15.sp, color = Color.White.copy(alpha = 0.85f))
         }
+        Text(
+            "⚙ Settings", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.align(Alignment.TopEnd).padding(top = 18.dp, end = 18.dp)
+                .background(Color.Black.copy(0.5f), RoundedCornerShape(20.dp)).clickable { showSettings = true }
+                .padding(horizontal = 12.dp, vertical = 7.dp)
+        )
+
         if (progress.value == 0f && !dragging) {
+            val hint = when {
+                mode == LockMode.VERIFY_BEFORE_UNZIP && verified -> "Verified — drag down to unzip"
+                mode == LockMode.VERIFY_BEFORE_UNZIP -> "Touch zipper for fingerprint or PIN"
+                else -> "Drag down to unzip"
+            }
             Text(
-                "Drag down to unzip", color = Color.White, fontSize = 13.sp,
+                hint, color = Color.White, fontSize = 13.sp,
                 modifier = Modifier.align(Alignment.Center).offset(y = 80.dp)
                     .background(Color.Black.copy(0.4f), RoundedCornerShape(20.dp))
                     .padding(horizontal = 16.dp, vertical = 6.dp)
@@ -348,6 +392,40 @@ fun ZipperScreen(resetKey: Int = 0, onUnlocked: () -> Unit = {}) {
             }
         }
 
+        if (showSettings) {
+            AlertDialog(
+                onDismissRequest = { showSettings = false },
+                title = { Text("Lock settings") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Choose what happens when you use the power button and unzip.")
+                        LockMode.values().forEach { option ->
+                            val (title, description) = when (option) {
+                                LockMode.WAKE_TO_ZIPPER -> "Wake to zipper" to
+                                    "Power off as usual. Power on shows the zipper; pull down, then confirm your phone lock."
+                                LockMode.VERIFY_BEFORE_UNZIP -> "Verify before unzip" to
+                                    "Touch the zipper for fingerprint or PIN first, then pull down to open the phone."
+                                LockMode.ALWAYS_ON -> "Always-on zipper" to
+                                    "The zipper appears as soon as the screen goes off and stays visible. Uses more battery."
+                            }
+                            Row(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                    .clickable { onModeChange(option) }.padding(vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                RadioButton(selected = mode == option, onClick = { onModeChange(option) })
+                                Column {
+                                    Text(title, fontWeight = FontWeight.SemiBold)
+                                    Text(description, fontSize = 12.sp)
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = { TextButton({ showSettings = false }) { Text("Done") } },
+            )
+        }
+
         pendingUnlock?.let { selected ->
             AlertDialog(
                 onDismissRequest = { pendingUnlock = null },
@@ -370,6 +448,28 @@ fun ZipperScreen(resetKey: Int = 0, onUnlocked: () -> Unit = {}) {
             )
         }
     }
+}
+
+@Composable
+private fun WallpaperBackdrop() {
+    val context = LocalContext.current
+    val wallpaper = remember {
+        runCatching {
+            val manager = WallpaperManager.getInstance(context)
+            manager.drawable ?: manager.builtInDrawable
+        }.getOrNull()
+    }
+    if (wallpaper == null) return
+    AndroidView(
+        modifier = Modifier.fillMaxSize(),
+        factory = { viewContext ->
+            ImageView(viewContext).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                setImageDrawable(wallpaper)
+            }
+        },
+        update = { it.setImageDrawable(wallpaper) },
+    )
 }
 
 private fun tapeColor(id: String): Color = when (id) {

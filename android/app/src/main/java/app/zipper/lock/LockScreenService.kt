@@ -37,23 +37,32 @@ class LockScreenService : Service() {
             if (!prefs.getBoolean(ARMED, false)) return false
             return prefs.edit().putBoolean(ARMED, false).commit()
         }
+
+        private fun launchZipper(context: Context) {
+            context.startActivity(
+                Intent(context, MainActivity::class.java).addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NO_ANIMATION
+                )
+            )
+        }
     }
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
-                // Prepare artwork without waking the display or launching a background activity.
                 Intent.ACTION_SCREEN_OFF -> {
-                    armForNextWake(context)
                     SkinImageCache.preloadSelected(context)
+                    if (LockSettings.mode(context) == LockMode.ALWAYS_ON) {
+                        // The activity turns the display back on immediately and keeps it awake.
+                        // Disarm screen-on so that its own wake broadcast cannot launch a duplicate.
+                        releaseUntilNextScreenOff(context)
+                        launchZipper(context)
+                    } else {
+                        // Prepare artwork without waking the display or launching a background activity.
+                        armForNextWake(context)
+                    }
                 }
-                Intent.ACTION_SCREEN_ON -> if (consumeWake(context)) {
-                    context.startActivity(
-                        Intent(context, MainActivity::class.java).addFlags(
-                            Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NO_ANIMATION
-                        )
-                    )
-                }
+                Intent.ACTION_SCREEN_ON -> if (consumeWake(context)) launchZipper(context)
             }
         }
     }

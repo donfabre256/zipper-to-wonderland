@@ -22,3 +22,6 @@
 - [x] Keep the lock activity warm while the screen is off and reopen it immediately on screen-on.
 - [x] Run all 34 web/configuration tests and validate every bundled image; GitHub APK/device checks remain blocked above.
 - [x] Stop the zipper immediately returning after unlock: one wake per screen-off, no premature reset, and reliable exits; GitHub APK/device verification remains blocked above.
+- [x] Add persisted Android settings for wake-to-zipper, verify-before-unzip, and always-on zipper modes.
+- [x] Keep native time/date current and reveal the phone wallpaper progressively while unzipping.
+- [x] Run all 42 project tests and available checks; compile and device-test the new APK on GitHub (blocked by the missing local Android SDK/JDK).
