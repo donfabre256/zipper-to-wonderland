@@ -2,7 +2,7 @@ package app.zipper.lock
 
 import android.annotation.SuppressLint
 import android.app.KeyguardManager
-import android.content.Context
+z android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
