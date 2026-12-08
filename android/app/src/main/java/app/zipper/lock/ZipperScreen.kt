@@ -163,8 +163,8 @@ fun ZipperScreen(
             val h = constraints.maxHeight.toFloat()
             val top = with(density) { 46.dp.toPx() }
             val range = (h - top - with(density) { 150.dp.toPx() }).coerceAtLeast(1f)
-            val pullH = with(density) { 210.dp.toPx() }
-            val toothW = with(density) { 50.dp.toPx() }
+            val pullH = with(density) { (if (skin.classic) 150.dp else 210.dp).toPx() }
+            val toothW = with(density) { (if (skin.classic) 22.dp else 50.dp).toPx() }
 
             Canvas(
                 Modifier.fillMaxSize().pointerInput(range, w, top, pullH) {
@@ -242,7 +242,7 @@ fun ZipperScreen(
                     val tooth = current.tooth
                     val tw = toothW
                     val th = (tw * tooth.height / tooth.width).coerceIn(tw * 0.45f, tw)
-                    val step = th * 0.5f
+                    val step = if (skin.classic) with(density) { 12.dp.toPx() } else th * 0.5f
                     var y = 0f
                     var index = 0
                     while (y < h) {
@@ -473,6 +473,9 @@ private fun WallpaperBackdrop() {
 }
 
 private fun tapeColor(id: String): Color = when (id) {
+    "cursed" -> Color(0xFF2A3FD1)
+    "inferno" -> Color(0xFF1F6BE0)
+    "clash" -> Color(0xFF1A1A1A)
     "frost", "ice-dragon", "sapphire" -> Color(0xFF17345C)
     "lava", "fire-dragon", "blood-drip" -> Color(0xFF491B17)
     "diamond", "onyx", "leather-silver", "silver-bullet" -> Color(0xFF252932)

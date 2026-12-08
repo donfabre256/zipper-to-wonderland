@@ -25,3 +25,5 @@
 - [x] Add persisted Android settings for wake-to-zipper, verify-before-unzip, and always-on zipper modes.
 - [x] Keep native time/date current and reveal the phone wallpaper progressively while unzipping.
 - [x] Run all 42 project tests and available checks; compile and device-test the new APK on GitHub (blocked by the missing local Android SDK/JDK).
+- [x] Restore the web app's original Cursed Clash, Inferno Moon, and Blade Rivals skins to Android, preserving web ordering and existing reward rules.
+- [x] Check restored artwork and Android catalog parity; APK/device verification remains blocked above.

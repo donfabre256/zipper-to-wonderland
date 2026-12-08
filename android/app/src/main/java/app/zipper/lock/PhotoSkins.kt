@@ -1,9 +1,12 @@
 package app.zipper.lock
 
-/** Same photo skins as the web app; every picture has a lightweight bundled res/drawable-nodpi copy. */
-data class PhotoSkin(val id: String, val name: String, val cover: String, val preview: String, val pull: String, val tooth: String)
+/** Full web skin catalog in web order; every picture has a lightweight offline bundled copy. */
+data class PhotoSkin(val id: String, val name: String, val cover: String, val preview: String, val pull: String, val tooth: String, val classic: Boolean = false)
 
 val PHOTO_SKINS = listOf(
+    PhotoSkin("cursed", "Cursed Clash", "res:classic_cursed_sm", "res:classic_cursed_preview", "res:classic_cursed_pull", "res:classic_gold_tooth", classic = true),
+    PhotoSkin("inferno", "Inferno Moon", "res:classic_inferno_sm", "res:classic_inferno_preview", "res:classic_inferno_pull", "res:classic_gold_tooth", classic = true),
+    PhotoSkin("clash", "Blade Rivals", "res:classic_clash_sm", "res:classic_clash_preview", "res:classic_clash_pull", "res:classic_gold_tooth", classic = true),
     PhotoSkin("frost", "Arctic Frost", "res:skin_frost_fabric_sm", "res:frost_preview_sm", "https://zipper-to-wonderland.lovable.app/__l5e/assets-v1/a3bd524e-8954-4e05-90d1-492f5feeeea6/frost-pull.png", "https://zipper-to-wonderland.lovable.app/__l5e/assets-v1/ce176bd2-296a-498d-960d-f43426fd0d49/frost-tooth.png"),
     PhotoSkin("lava", "Molten Lava", "res:skin_lava_clean_sm", "res:lava_preview_sm", "https://zipper-to-wonderland.lovable.app/__l5e/assets-v1/f311678a-143f-4628-a46e-06361a1be7ed/lava-pull.png", "https://zipper-to-wonderland.lovable.app/__l5e/assets-v1/24b3a1e1-e748-43da-8709-46186a81ad29/lava-tooth.png"),
     PhotoSkin("diamond", "Diamond Luxe", "res:skin_diamond_fabric_sm", "res:diamond_preview_sm", "https://zipper-to-wonderland.lovable.app/__l5e/assets-v1/b6b69844-b7ea-4eff-9765-f607459df2ca/diamond-pull.png", "https://zipper-to-wonderland.lovable.app/__l5e/assets-v1/22a74865-9165-41a1-940c-31da4b91b527/diamond-tooth.png"),
