@@ -9,13 +9,13 @@
 - [x] Verify ad flow, persistent countdown, and expiry.
 - [x] Connect Unity rewarded ads and native banners with safe web fallback.
 - [x] Verify reward callbacks, web flow, saved access, and Java compilation against Unity 4.12.5.
-- [ ] Run full GitHub APK compilation/lint and real-device test ads (requires GitHub workflow execution and Android device).
+- [ ] Run the GitHub workflow and real-device tests, including photo/video import, unzipping, wake cycles, and test ads (requires GitHub workflow execution and an Android device).
 - [x] Keep 3D zipper smooth on phones while dragging, following the finger
 - [x] Bolder zipper depth and shadows on phone
 - [x] Brighter skins (round 2)
 - [x] Speed up skins with lightweight cinematic covers/previews, shared responsive URLs, and bounded processed-cover reuse.
 - [x] Connect provided AdMob IDs to real Android skin-pack cards, preserving Unity rewards/banner and web simulation.
-- [x] Verify web card lifecycle, test-ad defaults, and rewarded flow; Android compilation/device checks remain in the existing blocked task above (SDK/JDK/Gradle unavailable locally).
+- [x] Verify web card lifecycle, test-ad defaults, and rewarded flow; real-device checks remain in the existing blocked task above.
 - [x] Make only the first skin free and require rewarded access for every other skin.
 - [x] Make native unzipping track the finger smoothly and improve photo zipper appearance.
 - [x] Bundle lightweight skin artwork and preload the selected skin for faster, reliable loading.
@@ -24,6 +24,9 @@
 - [x] Stop the zipper immediately returning after unlock: one wake per screen-off, no premature reset, and reliable exits; GitHub APK/device verification remains blocked above.
 - [x] Add persisted Android settings for wake-to-zipper, verify-before-unzip, and always-on zipper modes.
 - [x] Keep native time/date current and reveal the phone wallpaper progressively while unzipping.
-- [x] Run all 42 project tests and available checks; compile and device-test the new APK on GitHub (blocked by the missing local Android SDK/JDK).
+- [x] Run all 42 project tests and available checks; real-device testing remains pending.
 - [x] Restore the web app's original Cursed Clash, Inferno Moon, and Blade Rivals skins to Android, preserving web ordering and existing reward rules.
 - [x] Check restored artwork and Android catalog parity; APK/device verification remains blocked above.
+- [x] Add saved personal photo and video picking to Android’s skin pack with existing rewarded access.
+- [x] Play selected videos silently on looping fabric clipped to the moving zipper opening, pausing offscreen.
+- [x] Verify custom media persistence/access safeguards, compile the debug APK, and pass Android lint; phone testing remains blocked above.

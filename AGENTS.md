@@ -20,3 +20,5 @@
 - Android skin access (SkinAccess.kt) mirrors src/lib/skin-access.ts in SharedPreferences; rewarded unlocks use Unity Ads (game 800418475, placement BP_Rewarded_Android, live mode) in RewardedAds.kt.
 - Android drag gestures write plain Compose state (dragP) inside awaitEachGesture and launch Animatable work via scope; why: AwaitPointerEventScope is @RestrictsSuspension, so calling snapTo/stop there breaks the APK build.
 - Android lock screen never traps the user: dismiss cancel/error and Back move the task back so the phone's own lock takes over.
+- Android personal media uses OpenDocument and validated app-private copies with bounded photo/poster previews; custom access indices follow built-ins and cache keys use the cover URI, so replaced media survives restart without stale artwork or unintended free access.
+- Android video fabric uses one muted looping MediaPlayer/TextureView clipped into the zipper's two panels; pause when hidden or backgrounded and release on disposal, so videos reveal the wallpaper without per-frame bitmap allocation.

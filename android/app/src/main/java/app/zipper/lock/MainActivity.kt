@@ -1,5 +1,6 @@
 package app.zipper.lock
 
+import android.annotation.SuppressLint
 import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
@@ -59,7 +60,7 @@ class MainActivity : ComponentActivity() {
                         onUnlocked = { unlockToPhone() },
                         onAuthenticate = { result -> authenticateBeforeUnzip(result) },
                         onModeChange = { mode ->
-                            LockSettings.setMode(this, mode)
+                            LockSettings.setMode(this@MainActivity, mode)
                             lockMode.value = mode
                             verifiedForCycle = false
                             applyLockWindowMode()
@@ -235,6 +236,7 @@ class MainActivity : ComponentActivity() {
     }
 
     @Deprecated("Back is an emergency exit to the phone's own lock or home screen")
+    @SuppressLint("MissingSuperCall") // Intentionally keep the warm task in the background instead of finishing it.
     override fun onBackPressed() {
         // Safety exit: the phone's own lock (PIN/pattern) still protects the device.
         openingPhone = false

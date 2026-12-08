@@ -10,6 +10,7 @@ it("persists exactly the three requested lock modes with wake-to-zipper as the d
   expect(settings).toMatch(/enum class LockMode \{\s*WAKE_TO_ZIPPER,\s*VERIFY_BEFORE_UNZIP,\s*ALWAYS_ON,/);
   expect(settings).toContain("getSharedPreferences(PREFS, Context.MODE_PRIVATE)");
   expect(settings).toContain("getString(MODE, LockMode.WAKE_TO_ZIPPER.name)");
+  expect(activity).toContain("LockSettings.setMode(this@MainActivity, mode)");
 });
 
 it("launches on screen-off only in always-on mode and suppresses its duplicate screen-on launch", () => {

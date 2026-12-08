@@ -1,7 +1,7 @@
 package app.zipper.lock
 
 /** Full web skin catalog in web order; every picture has a lightweight offline bundled copy. */
-data class PhotoSkin(val id: String, val name: String, val cover: String, val preview: String, val pull: String, val tooth: String, val classic: Boolean = false)
+data class PhotoSkin(val id: String, val name: String, val cover: String, val preview: String, val pull: String, val tooth: String, val classic: Boolean = false, val video: String? = null)
 
 val PHOTO_SKINS = listOf(
     PhotoSkin("cursed", "Cursed Clash", "res:classic_cursed_sm", "res:classic_cursed_preview", "res:classic_cursed_pull", "res:classic_gold_tooth", classic = true),

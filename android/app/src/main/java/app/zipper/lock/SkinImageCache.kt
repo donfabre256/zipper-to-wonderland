@@ -64,9 +64,9 @@ internal object SkinImageCache {
     }
 
     suspend fun get(context: Context, skin: PhotoSkin): SkinHardware? {
-        cache.get(skin.id)?.let { return it }
+        cache.get(skin.cover)?.let { return it }
         return mutex.withLock {
-            cache.get(skin.id)?.let { return@withLock it }
+            cache.get(skin.cover)?.let { return@withLock it }
             val loaded = coroutineScope {
                 val cover = async { bitmap(context, skin.cover) }
                 val tooth = async { bitmap(context, skin.tooth) }
@@ -77,7 +77,7 @@ internal object SkinImageCache {
                 if (c == null || t == null || p == null) null
                 else SkinHardware(c, t, p, shadow(t), shadow(p))
             }
-            if (loaded != null) cache.put(skin.id, loaded)
+            if (loaded != null) cache.put(skin.cover, loaded)
             loaded
         }
     }
@@ -87,8 +87,8 @@ internal object SkinImageCache {
         val app = context.applicationContext
         scope.launch {
             val access = SkinAccess(app)
-            val selected = PHOTO_SKINS.firstOrNull {
-                it.id == access.selected && access.isUnlocked(PHOTO_SKINS.indexOf(it), it.id)
+            val selected = CustomSkinStore(app).catalog().firstOrNull {
+                it.id == access.selected && access.isUnlocked(skinAccessIndex(it), it.id)
             } ?: PHOTO_SKINS.first()
             get(app, selected)
         }

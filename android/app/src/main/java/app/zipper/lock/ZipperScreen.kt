@@ -1,5 +1,6 @@
 package app.zipper.lock
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.WallpaperManager
 import android.content.Context
@@ -9,6 +10,8 @@ import android.os.Vibrator
 import android.text.format.DateFormat
 import android.widget.ImageView
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
@@ -25,6 +28,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -64,6 +68,7 @@ private const val UNLOCK_THRESHOLD = 0.8f
 /** Bundled resource names mirror the original asset names; remote URLs remain only as fallback metadata. */
 fun skinModel(context: Context, src: String): Any {
     if (src.startsWith("res:")) return context.resources.getIdentifier(src.removePrefix("res:"), "drawable", context.packageName)
+    if (!src.startsWith("https://")) return src
     val name = "web_" + src.substringAfterLast('/').substringBeforeLast('.').lowercase().replace('-', '_')
     val id = context.resources.getIdentifier(name, "drawable", context.packageName)
     return if (id != 0) id else src
@@ -82,15 +87,20 @@ fun ZipperScreen(
     val vibrator = remember { context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator }
     val scope = rememberCoroutineScope()
     val access = remember { SkinAccess(context) }
+    val customStore = remember { CustomSkinStore(context.applicationContext) }
+    var customPhoto by remember { mutableStateOf(customStore.skin(false)) }
+    var customVideo by remember { mutableStateOf(customStore.skin(true)) }
+    var importing by remember { mutableStateOf(false) }
     val density = LocalDensity.current
 
     var skin by remember {
-        mutableStateOf(PHOTO_SKINS.firstOrNull {
-            it.id == access.selected && access.isUnlocked(PHOTO_SKINS.indexOf(it), it.id)
+        mutableStateOf(customStore.catalog().firstOrNull {
+            it.id == access.selected && access.isUnlocked(skinAccessIndex(it), it.id)
         } ?: PHOTO_SKINS[0])
     }
     var hw by remember { mutableStateOf<SkinHardware?>(null) }
-    LaunchedEffect(skin.id) {
+    var videoFrame by remember(skin.cover) { mutableStateOf(false) }
+    LaunchedEffect(skin.cover) {
         // Keep the previous complete skin visible until the next bundled skin is decoded.
         SkinImageCache.get(context, skin)?.let { hw = it }
     }
@@ -110,6 +120,30 @@ fun ZipperScreen(
     var accessTick by remember { mutableIntStateOf(0) }
     var lastTooth by remember { mutableIntStateOf(0) }
     var lastHapticAt by remember { mutableLongStateOf(0L) }
+
+    fun chooseSkin(selected: PhotoSkin) {
+        if (access.isUnlocked(skinAccessIndex(selected), selected.id)) {
+            skin = selected
+            access.selected = selected.id
+            showPack = false
+        } else pendingUnlock = selected
+    }
+
+    fun importMedia(uri: android.net.Uri?, video: Boolean) {
+        if (uri == null || importing) return
+        importing = true
+        scope.launch {
+            try {
+                val saved = customStore.savePickedMedia(uri, video)
+                if (video) customVideo = saved else customPhoto = saved
+                chooseSkin(saved)
+            } catch (_: Exception) {
+                Toast.makeText(context, "Could not save this ${if (video) "video" else "photo"}. Try another file or check free space.", Toast.LENGTH_LONG).show()
+            } finally { importing = false }
+        }
+    }
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { importMedia(it, false) }
+    val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { importMedia(it, true) }
 
     // Only a genuinely new lock cycle or mode change closes the zipper. Unlock handover leaves it open.
     LaunchedEffect(resetKey, mode) {
@@ -152,6 +186,12 @@ fun ZipperScreen(
         SimpleDateFormat(pattern, Locale.getDefault()).format(now)
     }
     val date = remember(now) { SimpleDateFormat("EEEE, MMMM d", Locale.getDefault()).format(now) }
+    LaunchedEffect(now.time, resetKey) {
+        if (!access.isUnlocked(skinAccessIndex(skin), skin.id, now.time)) {
+            skin = PHOTO_SKINS.first()
+            access.selected = skin.id
+        }
+    }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         if (mode != LockMode.ALWAYS_ON) {
@@ -165,6 +205,20 @@ fun ZipperScreen(
             val range = (h - top - with(density) { 150.dp.toPx() }).coerceAtLeast(1f)
             val pullH = with(density) { (if (skin.classic) 150.dp else 210.dp).toPx() }
             val toothW = with(density) { (if (skin.classic) 22.dp else 50.dp).toPx() }
+
+            skin.video?.let { source ->
+                key(source) {
+                    VideoSkinFabric(
+                        source = source,
+                        progress = shownP,
+                        pullY = top + shownP * range + bounce.value * 18f,
+                        active = !showPack && !showSettings && shownP < 1f,
+                        modifier = Modifier.fillMaxSize(),
+                        onFrame = { videoFrame = it },
+                        onError = { Toast.makeText(context, "This video cannot play; showing its photo preview.", Toast.LENGTH_LONG).show() },
+                    )
+                }
+            }
 
             Canvas(
                 Modifier.fillMaxSize().pointerInput(range, w, top, pullH) {
@@ -236,7 +290,7 @@ fun ZipperScreen(
                 }
 
                 hw?.let { current ->
-                    drawHalves(current.cover, cx, h, pullY, openAt)
+                    if (skin.video == null || !videoFrame) drawHalves(current.cover, cx, h, pullY, openAt)
                     drawTrack(cx, h, pullY, toothW, openAt, tapeColor(skin.id))
 
                     val tooth = current.tooth
@@ -386,6 +440,16 @@ fun ZipperScreen(
                                     }
                                 }
                             }
+                            item(key = "upload-photo") {
+                                CustomMediaCard(customPhoto, false, skin.id, access, importing,
+                                    onPick = { photoPicker.launch(arrayOf("image/*")) },
+                                    onSelect = { customPhoto?.let { chooseSkin(it) } })
+                            }
+                            item(key = "upload-video") {
+                                CustomMediaCard(customVideo, true, skin.id, access, importing,
+                                    onPick = { videoPicker.launch(arrayOf("video/*")) },
+                                    onSelect = { customVideo?.let { chooseSkin(it) } })
+                            }
                         }
                     }
                 }
@@ -451,13 +515,45 @@ fun ZipperScreen(
 }
 
 @Composable
+private fun CustomMediaCard(
+    skin: PhotoSkin?, video: Boolean, selectedId: String, access: SkinAccess, importing: Boolean,
+    onPick: () -> Unit, onSelect: () -> Unit,
+) {
+    val context = LocalContext.current
+    Box(
+        Modifier.aspectRatio(0.62f).clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .border(if (skin?.id == selectedId) 3.dp else 1.dp,
+                MaterialTheme.colorScheme.outline, RoundedCornerShape(14.dp))
+            .clickable(enabled = skin != null && !importing, onClick = onSelect)
+    ) {
+        if (skin != null) AsyncImage(skinModel(context, skin.preview), skin.name,
+            Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        else Text(if (video) "▶" else "＋", fontSize = 32.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.Center))
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)),
+            horizontalAlignment = Alignment.CenterHorizontally) {
+            if (skin != null) Text(
+                if (access.isUnlocked(skinAccessIndex(skin), skin.id)) "${access.remainingMs(skin.id) / 3_600_000}h left" else "🔒 Watch Ad",
+                fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface)
+            TextButton(onClick = onPick, enabled = !importing) {
+                Text(if (importing) "Saving…" else if (video) {
+                    if (skin == null) "Pick video" else "Change video"
+                } else if (skin == null) "Upload photo" else "Change photo", fontSize = 11.sp)
+            }
+        }
+    }
+}
+
+@Composable
+@SuppressLint("MissingPermission") // Older Android may permit wallpaper reads; failures use the public built-in fallback.
 private fun WallpaperBackdrop() {
     val context = LocalContext.current
     val wallpaper = remember {
-        runCatching {
-            val manager = WallpaperManager.getInstance(context)
-            manager.drawable ?: manager.builtInDrawable
-        }.getOrNull()
+        val manager = WallpaperManager.getInstance(context)
+        // Android 13+ restricts personal wallpaper reads. Never request broad file access for a background.
+        val personal = if (Build.VERSION.SDK_INT < 33) runCatching { manager.drawable }.getOrNull() else null
+        personal ?: runCatching { manager.builtInDrawable }.getOrNull()
     }
     if (wallpaper == null) return
     AndroidView(
