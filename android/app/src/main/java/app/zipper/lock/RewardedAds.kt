@@ -10,7 +10,7 @@ import com.unity3d.ads.UnityAds
 import com.unity3d.ads.UnityAdsShowOptions
 
 const val UNITY_GAME_ID = "800418475"
-const val UNITY_REWARDED_PLACEMENT = "BP_Rewarded_Android"
+const val UNITY_REWARDED_PLACEMENT = "Rewarded_Android"
 /** Keep test mode enabled while validating rewarded ads; turn off only for a production release. */
 const val UNITY_TEST_MODE = true
 
