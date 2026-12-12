@@ -30,3 +30,8 @@
 - [x] Add saved personal photo and video picking to Android’s skin pack with existing rewarded access.
 - [x] Play selected videos silently on looping fabric clipped to the moving zipper opening, pausing offscreen.
 - [x] Verify custom media persistence/access safeguards, compile the debug APK, and pass Android lint; phone testing remains blocked above.
+- [ ] Add native Google and email/password sign-in with display-name/avatar profiles.
+- [ ] Add a $1/month Google Play subscription that unlocks every skin while active.
+- [ ] Require two rewarded ads for personal photo/video 24-hour unlocks; subscribers skip those ads.
+- [ ] Add a persisted clean zipper setting that hides all clock and overlay wording while retaining accessible exits.
+- [ ] Verify the account/subscription backend, Android compilation, lint, and focused access-rule tests.

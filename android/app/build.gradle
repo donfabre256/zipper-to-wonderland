@@ -18,6 +18,16 @@ android {
 
     buildFeatures {
         compose true
+        buildConfig true
+    }
+
+    def cloudUrl = System.getenv('SUPABASE_URL') ?: project.findProperty('SUPABASE_URL') ?: ''
+    def cloudKey = System.getenv('SUPABASE_PUBLISHABLE_KEY') ?: project.findProperty('SUPABASE_PUBLISHABLE_KEY') ?: ''
+    def backendUrl = System.getenv('APP_BACKEND_URL') ?: project.findProperty('APP_BACKEND_URL') ?: ''
+    defaultConfig {
+        buildConfigField 'String', 'SUPABASE_URL', "\"${cloudUrl}\""
+        buildConfigField 'String', 'SUPABASE_PUBLISHABLE_KEY', "\"${cloudKey}\""
+        buildConfigField 'String', 'BACKEND_URL', "\"${backendUrl}\""
     }
 
     compileOptions {
@@ -43,4 +53,8 @@ dependencies {
     implementation 'com.google.android.gms:play-services-ads:23.6.0'
     implementation 'io.coil-kt:coil-compose:2.7.0'
     implementation 'com.unity3d.ads:unity-ads:4.12.5'
+    implementation 'com.android.billingclient:billing-ktx:8.0.0'
+    implementation 'androidx.browser:browser:1.8.0'
+    implementation 'androidx.security:security-crypto:1.1.0-alpha06'
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
 }
