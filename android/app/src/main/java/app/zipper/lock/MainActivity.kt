@@ -23,7 +23,9 @@ import androidx.compose.ui.Modifier
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.lifecycleScope
 import com.google.android.gms.ads.MobileAds
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val lockRevision = mutableIntStateOf(0)
@@ -32,6 +34,9 @@ class MainActivity : ComponentActivity() {
     private var verifiedForCycle = false
     private var authenticationInProgress = false
     private var pendingLegacyAuthentication: ((Boolean) -> Unit)? = null
+    private lateinit var auth: CloudAuth
+    private lateinit var billing: PlayBilling
+    private val showAccount = mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -51,6 +56,15 @@ class MainActivity : ComponentActivity() {
         MobileAds.initialize(this) {}
         initUnityAds(this)
 
+        auth = CloudAuth(this)
+        billing = PlayBilling(this, auth)
+        auth.onSessionChanged = { billing.onSessionChanged() }
+        lifecycleScope.launch {
+            auth.restoreSession()
+            billing.start()
+            handleAuthIntent(intent)
+        }
+
         setContent {
             MaterialTheme {
                 Box(modifier = Modifier.fillMaxSize()) {
@@ -59,6 +73,8 @@ class MainActivity : ComponentActivity() {
                         mode = lockMode.value,
                         onUnlocked = { unlockToPhone() },
                         onAuthenticate = { result -> authenticateBeforeUnzip(result) },
+                        premium = billing.active.value,
+                        onOpenAccount = { showAccount.value = true },
                         onModeChange = { mode ->
                             LockSettings.setMode(this@MainActivity, mode)
                             lockMode.value = mode
@@ -66,9 +82,10 @@ class MainActivity : ComponentActivity() {
                             applyLockWindowMode()
                         },
                     )
-                    NativeAdCard(
+                    if (!billing.active.value) NativeAdCard(
                         modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding()
                     )
+                    if (showAccount.value) AccountScreen(auth, billing) { showAccount.value = false }
                 }
             }
         }
@@ -209,8 +226,24 @@ class MainActivity : ComponentActivity() {
         moveTaskToBack(true)
     }
 
+    /** Google sign-in, email confirmation and password reset links return here as zipperlock://auth. */
+    private fun handleAuthIntent(intent: Intent?): Boolean {
+        val uri = intent?.data ?: return false
+        if (uri.scheme != "zipperlock" || uri.host != "auth") return false
+        intent.data = null
+        showAccount.value = true
+        lifecycleScope.launch { auth.handleAuthRedirect(uri) }
+        return true
+    }
+
+    override fun onDestroy() {
+        if (::billing.isInitialized) billing.close()
+        super.onDestroy()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (::auth.isInitialized && handleAuthIntent(intent)) return
         openingPhone = false
         verifiedForCycle = false
         authenticationInProgress = false
