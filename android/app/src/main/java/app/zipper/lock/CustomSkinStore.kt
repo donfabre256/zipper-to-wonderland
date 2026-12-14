@@ -14,6 +14,9 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
 
+/** Up to five gallery videos play one after another and loop forever. */
+const val MAX_LOOP_VIDEOS = 5
+
 /** User media stays on the phone; copies survive picker permission changes and restarts. */
 internal class CustomSkinStore(private val context: Context) {
     private val prefs = context.getSharedPreferences("custom_skins", Context.MODE_PRIVATE)
@@ -23,19 +26,27 @@ internal class CustomSkinStore(private val context: Context) {
         val directory = prefs.getString(id, null)?.let { File(context.filesDir, "custom_skins/$it") } ?: return null
         val cover = File(directory, "cover.jpg")
         val preview = File(directory, "preview.jpg")
-        val movie = File(directory, "video")
-        if (!cover.isFile || !preview.isFile || (video && !movie.isFile)) return null
+        val movies = (listOf(File(directory, "video")) + (0 until MAX_LOOP_VIDEOS).map { File(directory, "video$it") })
+            .filter { it.isFile }
+        if (!cover.isFile || !preview.isFile || (video && movies.isEmpty())) return null
+        val count = movies.size
         return PhotoSkin(
-            id, if (video) "My live video" else "My photo",
+            id, if (video) (if (count > 1) "My $count videos" else "My live video") else "My photo",
             cover.toURI().toString(), preview.toURI().toString(),
             "res:classic_cursed_pull", "res:classic_gold_tooth",
-            classic = true, video = if (video) movie.absolutePath else null,
+            classic = true, video = if (video) movies.joinToString("\n") { it.absolutePath } else null,
         )
     }
 
     fun catalog(): List<PhotoSkin> = PHOTO_SKINS + listOfNotNull(skin(false), skin(true))
 
-    suspend fun savePickedMedia(uri: Uri, video: Boolean): PhotoSkin = withContext(Dispatchers.IO) {
+    suspend fun savePickedMedia(uri: Uri, video: Boolean): PhotoSkin = savePickedMedia(listOf(uri), video)
+
+    /** Videos: up to five picked clips are copied and looped in order. Photos use the first item. */
+    suspend fun savePickedMedia(uris: List<Uri>, video: Boolean): PhotoSkin = withContext(Dispatchers.IO) {
+        val picked = uris.distinct().take(if (video) MAX_LOOP_VIDEOS else 1)
+        check(picked.isNotEmpty()) { "Nothing was picked" }
+        val uri = picked.first()
         val token = UUID.randomUUID().toString()
         val directory = File(context.filesDir, "custom_skins/$token")
         check(directory.mkdirs()) { "Not enough space to save this skin" }
@@ -43,10 +54,13 @@ internal class CustomSkinStore(private val context: Context) {
         var poster: Bitmap? = null
         try {
             val cover = if (video) {
-                val movie = File(directory, "video")
-                val input = context.contentResolver.openInputStream(uri)
-                    ?: error("This video cannot be opened")
-                input.use { from -> movie.outputStream().use { to -> from.copyTo(to) } }
+                picked.forEachIndexed { index, item ->
+                    val target = File(directory, "video$index")
+                    val input = context.contentResolver.openInputStream(item)
+                        ?: error("This video cannot be opened")
+                    input.use { from -> target.outputStream().use { to -> from.copyTo(to) } }
+                }
+                val movie = File(directory, "video0")
                 val retriever = MediaMetadataRetriever()
                 try {
                     retriever.setDataSource(movie.absolutePath)
