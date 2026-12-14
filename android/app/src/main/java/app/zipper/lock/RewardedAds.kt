@@ -83,7 +83,7 @@ private fun finishInitialization(error: String?) {
 fun showRewardedAd(activity: Activity, onReward: () -> Unit, onFail: (String) -> Unit) {
     ensureUnityAdsInitialized(activity) { initializationError ->
         if (initializationError != null) {
-            activity.runOnUiThread { onFail("Ads are still starting. Please try again shortly.") }
+            activity.runOnUiThread { onFail("Ads could not start: $initializationError") }
             return@ensureUnityAdsInitialized
         }
 
@@ -101,7 +101,7 @@ fun showRewardedAd(activity: Activity, onReward: () -> Unit, onFail: (String) ->
                                 message: String?,
                             ) {
                                 Log.e(UNITY_ADS_TAG, "Unity ad show failed ($placementId): $error: $message")
-                                activity.runOnUiThread { onFail("No ad available right now, try again soon.") }
+                                activity.runOnUiThread { onFail("Ad could not play: $error $message") }
                             }
 
                             override fun onUnityAdsShowStart(placementId: String?) = Unit
@@ -126,7 +126,7 @@ fun showRewardedAd(activity: Activity, onReward: () -> Unit, onFail: (String) ->
                     message: String?,
                 ) {
                     Log.e(UNITY_ADS_TAG, "Unity ad load failed ($placementId): $error: $message")
-                    activity.runOnUiThread { onFail("No ad available right now, try again soon.") }
+                    activity.runOnUiThread { onFail("No ad loaded ($placementId): $error $message") }
                 }
             })
         }
