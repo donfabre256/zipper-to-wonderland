@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
@@ -81,12 +82,16 @@ fun ZipperScreen(
     onUnlocked: () -> Unit = {},
     onAuthenticate: (onResult: (Boolean) -> Unit) -> Unit = { it(true) },
     onModeChange: (LockMode) -> Unit = {},
+    premium: Boolean = false,
+    onOpenAccount: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val activity = context as? Activity
     val vibrator = remember { context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator }
     val scope = rememberCoroutineScope()
     val access = remember { SkinAccess(context) }
+    access.premium = premium
+    var hideText by remember { mutableStateOf(access.hideText) }
     val customStore = remember { CustomSkinStore(context.applicationContext) }
     var customPhoto by remember { mutableStateOf(customStore.skin(false)) }
     var customVideo by remember { mutableStateOf(customStore.skin(true)) }
@@ -186,7 +191,7 @@ fun ZipperScreen(
         SimpleDateFormat(pattern, Locale.getDefault()).format(now)
     }
     val date = remember(now) { SimpleDateFormat("EEEE, MMMM d", Locale.getDefault()).format(now) }
-    LaunchedEffect(now.time, resetKey) {
+    LaunchedEffect(now.time, resetKey, premium) {
         if (!access.isUnlocked(skinAccessIndex(skin), skin.id, now.time)) {
             skin = PHOTO_SKINS.first()
             access.selected = skin.id
@@ -349,18 +354,18 @@ fun ZipperScreen(
             }
         }
 
-        Column(Modifier.fillMaxWidth().padding(top = 56.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (!hideText) Column(Modifier.fillMaxWidth().padding(top = 56.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(time, fontSize = 68.sp, fontWeight = FontWeight.Bold, color = Color.White)
             Text(date, fontSize = 15.sp, color = Color.White.copy(alpha = 0.85f))
         }
         Text(
-            "⚙ Settings", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+            if (hideText) "⚙" else "⚙ Settings", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.align(Alignment.TopEnd).padding(top = 18.dp, end = 18.dp)
                 .background(Color.Black.copy(0.5f), RoundedCornerShape(20.dp)).clickable { showSettings = true }
                 .padding(horizontal = 12.dp, vertical = 7.dp)
         )
 
-        if (progress.value == 0f && !dragging) {
+        if (!hideText && progress.value == 0f && !dragging) {
             val hint = when {
                 mode == LockMode.VERIFY_BEFORE_UNZIP && verified -> "Verified — drag down to unzip"
                 mode == LockMode.VERIFY_BEFORE_UNZIP -> "Touch zipper for fingerprint or PIN"
@@ -374,7 +379,7 @@ fun ZipperScreen(
             )
         }
 
-        Text(
+        if (!hideText) Text(
             "Open phone", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(start = 18.dp, bottom = 120.dp)
                 .background(Color.Black.copy(0.5f), RoundedCornerShape(20.dp)).clickable { onUnlocked() }
@@ -382,7 +387,7 @@ fun ZipperScreen(
         )
 
         Text(
-            "🎨 Skins", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+            if (hideText) "🎨" else "🎨 Skins", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 18.dp, bottom = 120.dp)
                 .background(Color.Black.copy(0.5f), RoundedCornerShape(20.dp)).clickable { showPack = true }
                 .padding(horizontal = 14.dp, vertical = 8.dp)
@@ -396,7 +401,7 @@ fun ZipperScreen(
                         .clickable(enabled = false) {}.padding(14.dp)
                 ) {
                     Text("Skin Pack", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    Text("First skin free · watch an ad to unlock others for 24 hours", color = Color.White.copy(0.6f), fontSize = 12.sp)
+                    Text(if (premium) "Premium · every skin unlocked" else "First skin free · watch an ad to unlock others for 24 hours", color = Color.White.copy(0.6f), fontSize = 12.sp)
                     Spacer(Modifier.height(10.dp))
                     key(accessTick) {
                         LazyVerticalGrid(
@@ -405,7 +410,7 @@ fun ZipperScreen(
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             PHOTO_SKINS.forEachIndexed { index, itemSkin ->
-                                if (index > 0 && index % 4 == 0) item(span = { GridItemSpan(maxLineSpan) }) { NativeAdCard() }
+                                if (!premium && index > 0 && index % 4 == 0) item(span = { GridItemSpan(maxLineSpan) }) { NativeAdCard() }
                                 item(key = itemSkin.id) {
                                     val unlocked = access.isUnlocked(index, itemSkin.id)
                                     Box(
@@ -429,6 +434,7 @@ fun ZipperScreen(
                                         )
                                         val label = when {
                                             index < FREE_SKIN_COUNT -> "Free"
+                                            premium -> "Premium"
                                             unlocked -> "${access.remainingMs(itemSkin.id) / 3_600_000}h left"
                                             else -> "🔒 Watch Ad"
                                         }
@@ -462,6 +468,17 @@ fun ZipperScreen(
                 title = { Text("Lock settings") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                .clickable { hideText = !hideText; access.hideText = hideText }.padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Hide clock and text", fontWeight = FontWeight.SemiBold)
+                                Text("Show only the skin and the zipper.", fontSize = 12.sp)
+                            }
+                            Switch(checked = hideText, onCheckedChange = { hideText = it; access.hideText = it })
+                        }
                         Text("Choose what happens when you use the power button and unzip.")
                         LockMode.values().forEach { option ->
                             val (title, description) = when (option) {
@@ -487,6 +504,11 @@ fun ZipperScreen(
                     }
                 },
                 confirmButton = { TextButton({ showSettings = false }) { Text("Done") } },
+                dismissButton = {
+                    TextButton({ showSettings = false; onOpenAccount() }) {
+                        Text(if (premium) "Account · Premium" else "Account & Premium")
+                    }
+                },
             )
         }
 
@@ -494,21 +516,36 @@ fun ZipperScreen(
             AlertDialog(
                 onDismissRequest = { pendingUnlock = null },
                 title = { Text("Unlock ${selected.name}") },
-                text = { Text("Watch an ad to unlock this skin for 24 hours.") },
+                text = {
+                    val left = access.adsNeeded(selected.id) - access.adsWatched(selected.id)
+                    Text(if (access.adsNeeded(selected.id) > 1)
+                        "Gallery skins need ${access.adsNeeded(selected.id)} ads. $left left to unlock for 24 hours. Premium removes ads."
+                    else "Watch an ad to unlock this skin for 24 hours. Premium unlocks every skin with no ads.")
+                },
                 confirmButton = {
                     TextButton({
                         pendingUnlock = null
                         if (activity != null) showRewardedAd(activity, onReward = {
-                            access.grant(selected.id)
+                            if (!access.recordAd(selected.id)) {
+                                accessTick++
+                                pendingUnlock = selected
+                                Toast.makeText(context, "1 more ad to unlock ${selected.name}", Toast.LENGTH_SHORT).show()
+                                return@showRewardedAd
+                            }
                             skin = selected
                             access.selected = selected.id
                             accessTick++
                             showPack = false
                             Toast.makeText(context, "${selected.name} unlocked for 24 hours", Toast.LENGTH_SHORT).show()
                         }, onFail = { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() })
-                    }) { Text("Watch Ad to Unlock for 24 Hours") }
+                    }) { Text("Watch Ad") }
                 },
-                dismissButton = { TextButton({ pendingUnlock = null }) { Text("Cancel") } }
+                dismissButton = {
+                    Row {
+                        TextButton({ pendingUnlock = null; onOpenAccount() }) { Text("Go Premium") }
+                        TextButton({ pendingUnlock = null }) { Text("Cancel") }
+                    }
+                }
             )
         }
     }
@@ -534,7 +571,7 @@ private fun CustomMediaCard(
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)),
             horizontalAlignment = Alignment.CenterHorizontally) {
             if (skin != null) Text(
-                if (access.isUnlocked(skinAccessIndex(skin), skin.id)) "${access.remainingMs(skin.id) / 3_600_000}h left" else "🔒 Watch Ad",
+                if (access.premium) "Premium" else if (access.isUnlocked(skinAccessIndex(skin), skin.id)) "${access.remainingMs(skin.id) / 3_600_000}h left" else "🔒 Watch ${access.adsNeeded(skin.id) - access.adsWatched(skin.id)} ads",
                 fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface)
             TextButton(onClick = onPick, enabled = !importing) {
                 Text(if (importing) "Saving…" else if (video) {
