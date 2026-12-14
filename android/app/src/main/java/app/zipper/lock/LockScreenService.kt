@@ -3,6 +3,8 @@ package app.zipper.lock
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
+import android.graphics.drawable.Icon
 import android.app.Service
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -17,6 +19,7 @@ class LockScreenService : Service() {
     companion object {
         private const val PREFS = "lock_cycle"
         private const val ARMED = "armed_for_next_screen_on"
+        private const val CHANNEL = "lock_controls"
 
         private fun preferences(context: Context) =
             context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -38,12 +41,17 @@ class LockScreenService : Service() {
             return prefs.edit().putBoolean(ARMED, false).commit()
         }
 
-        private fun launchZipper(context: Context) {
-            context.startActivity(
-                Intent(context, MainActivity::class.java).addFlags(
-                    Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NO_ANIMATION
+        const val ACTION_LOCK_NOW = "app.zipper.lock.LOCK_NOW"
+        const val EXTRA_SCREEN_OFF = "screen_off_prelaunch"
+
+        private fun launchZipper(context: Context, screenOff: Boolean = false) {
+            try {
+                context.startActivity(
+                    Intent(context, MainActivity::class.java).addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NO_ANIMATION
+                    ).putExtra(EXTRA_SCREEN_OFF, screenOff)
                 )
-            )
+            } catch (_: Exception) { }
         }
     }
 
@@ -58,8 +66,10 @@ class LockScreenService : Service() {
                         releaseUntilNextScreenOff(context)
                         launchZipper(context)
                     } else {
-                        // Prepare artwork without waking the display or launching a background activity.
+                        // Put the closed zipper on top while the display is off, so the very next
+                        // power press already shows it. The screen-on launch stays as a backup.
                         armForNextWake(context)
+                        launchZipper(context, screenOff = true)
                     }
                 }
                 Intent.ACTION_SCREEN_ON -> if (consumeWake(context)) launchZipper(context)
@@ -71,12 +81,25 @@ class LockScreenService : Service() {
         super.onCreate()
         val nm = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            nm.createNotificationChannel(NotificationChannel("lock", "Zipper Lock", NotificationManager.IMPORTANCE_MIN))
+            nm.deleteNotificationChannel("lock")
+            // LOW (not MIN) so the Lock button is visible in the notification shade.
+            nm.createNotificationChannel(NotificationChannel(CHANNEL, "Zipper Lock", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
         }
-        val n: Notification = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(this, "lock") else @Suppress("DEPRECATION") Notification.Builder(this))
+        val lockIntent = PendingIntent.getActivity(
+            this, 11,
+            Intent(this, MainActivity::class.java).setAction(ACTION_LOCK_NOW)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NO_ANIMATION),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val lockAction = Notification.Action.Builder(Icon.createWithResource(this, R.mipmap.ic_launcher), "Lock", lockIntent).build()
+        @Suppress("DEPRECATION")
+        val n: Notification = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(this, CHANNEL) else Notification.Builder(this).setPriority(Notification.PRIORITY_LOW))
             .setContentTitle("Zipper Lock is active")
+            .setContentText("Tap Lock to zip the screen now")
             .setSmallIcon(R.mipmap.ic_launcher)
             .setOngoing(true)
+            .setContentIntent(lockIntent)
+            .addAction(lockAction)
             .build()
         if (Build.VERSION.SDK_INT >= 34) {
             startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
