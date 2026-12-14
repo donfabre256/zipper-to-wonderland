@@ -134,12 +134,15 @@ fun ZipperScreen(
         } else pendingUnlock = selected
     }
 
-    fun importMedia(uri: android.net.Uri?, video: Boolean) {
-        if (uri == null || importing) return
+    fun importMedia(uris: List<android.net.Uri>, video: Boolean) {
+        if (uris.isEmpty() || importing) return
+        if (video && uris.size > MAX_LOOP_VIDEOS) {
+            Toast.makeText(context, "Using the first $MAX_LOOP_VIDEOS videos.", Toast.LENGTH_SHORT).show()
+        }
         importing = true
         scope.launch {
             try {
-                val saved = customStore.savePickedMedia(uri, video)
+                val saved = customStore.savePickedMedia(uris, video)
                 if (video) customVideo = saved else customPhoto = saved
                 chooseSkin(saved)
             } catch (_: Exception) {
@@ -147,8 +150,9 @@ fun ZipperScreen(
             } finally { importing = false }
         }
     }
-    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { importMedia(it, false) }
-    val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { importMedia(it, true) }
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { importMedia(listOfNotNull(it), false) }
+    // Pick 1 to 5 videos; they play one after another in a loop inside the zipper.
+    val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { importMedia(it, true) }
 
     // Only a genuinely new lock cycle or mode change closes the zipper. Unlock handover leaves it open.
     LaunchedEffect(resetKey, mode) {
@@ -537,7 +541,7 @@ fun ZipperScreen(
                             accessTick++
                             showPack = false
                             Toast.makeText(context, "${selected.name} unlocked for 24 hours", Toast.LENGTH_SHORT).show()
-                        }, onFail = { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() })
+                        }, onFail = { Toast.makeText(context, it, Toast.LENGTH_LONG).show() })
                     }) { Text("Watch Ad") }
                 },
                 dismissButton = {
@@ -575,7 +579,7 @@ private fun CustomMediaCard(
                 fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface)
             TextButton(onClick = onPick, enabled = !importing) {
                 Text(if (importing) "Saving…" else if (video) {
-                    if (skin == null) "Pick video" else "Change video"
+                    if (skin == null) "Pick up to 5 videos" else "Change videos"
                 } else if (skin == null) "Upload photo" else "Change photo", fontSize = 11.sp)
             }
         }
