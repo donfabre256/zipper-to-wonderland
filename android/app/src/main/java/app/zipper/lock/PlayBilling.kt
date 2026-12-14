@@ -17,6 +17,9 @@ import com.android.billingclient.api.Purchase
 import com.android.billingclient.api.PurchasesUpdatedListener
 import com.android.billingclient.api.QueryProductDetailsParams
 import com.android.billingclient.api.QueryPurchasesParams
+import com.android.billingclient.api.acknowledgePurchase
+import com.android.billingclient.api.queryProductDetails
+import com.android.billingclient.api.queryPurchasesAsync
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -119,7 +122,7 @@ class PlayBilling(
         val userId = auth.session.value?.userId ?: return
         val expiryText = json.optString("expiresAt")
         val expiry = if (expiryText.isBlank() || expiryText == "null") 0L
-            else runCatching { java.time.Instant.parse(expiryText).toEpochMilli() }.getOrDefault(0L)
+            else parseIsoMillis(expiryText)
         val granted = json.optBoolean("active") && expiry > System.currentTimeMillis()
         active.value = granted
         expiresAt.value = if (granted) expiry else 0L
