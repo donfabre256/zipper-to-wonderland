@@ -50,7 +50,6 @@ private fun ensureUnityAdsInitialized(context: Context, callback: (String?) -> U
     }
     if (!startInitialization) return
 
-    UnityAds.setDebugMode(UNITY_TEST_MODE)
     try {
         UnityAds.initialize(
             context.applicationContext,
