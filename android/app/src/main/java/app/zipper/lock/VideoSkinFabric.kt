@@ -78,6 +78,10 @@ private class VideoFabricPlayer(
     private var player: MediaPlayer? = null
     private var surface: Surface? = null
     private var texture: TextureView? = null
+    /** One path per line; several clips play in order, then start again from the first. */
+    private val playlist = source.split("\n").map { it.trim() }.filter { it.isNotEmpty() }
+    private var index = 0
+    private var failures = 0
 
     override fun onSurfaceTextureAvailable(surfaceTexture: SurfaceTexture, width: Int, height: Int) {
         release()
@@ -87,21 +91,44 @@ private class VideoFabricPlayer(
         player = media
         try {
             media.setSurface(output)
-            media.setDataSource(source)
-            media.isLooping = true
             media.setVolume(0f, 0f)
             media.setOnPreparedListener {
                 prepared = true
+                failures = 0
                 crop()
                 syncPlayback()
             }
+            media.setOnCompletionListener { if (playlist.size > 1) playNext() }
             media.setOnVideoSizeChangedListener { _, _, _ -> crop() }
             media.setOnInfoListener { _, what, _ ->
                 if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) onFrame(true)
                 false
             }
-            media.setOnErrorListener { _, _, _ -> release(); onError(); true }
-            media.prepareAsync()
+            media.setOnErrorListener { _, _, _ ->
+                if (playlist.size > 1 && ++failures < playlist.size) playNext() else { release(); onError() }
+                true
+            }
+            load(media)
+        } catch (_: Exception) { release(); onError() }
+    }
+
+    private fun load(media: MediaPlayer) {
+        media.setDataSource(playlist.getOrElse(index) { playlist.first() })
+        media.isLooping = playlist.size <= 1
+        media.prepareAsync()
+    }
+
+    /** Switch to the next clip on the same decoder and surface (no new view, no flicker of the photo). */
+    private fun playNext() {
+        val media = player ?: return
+        val output = surface ?: return
+        index = (index + 1) % playlist.size
+        prepared = false
+        try {
+            media.reset()
+            media.setSurface(output)
+            media.setVolume(0f, 0f)
+            load(media)
         } catch (_: Exception) { release(); onError() }
     }
 
