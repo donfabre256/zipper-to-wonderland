@@ -28,6 +28,9 @@ import org.json.JSONObject
 
 const val MONTHLY_PRODUCT_ID = "premium_monthly"
 
+/** Owner account: always Premium for free (all skins, no ads). */
+val OWNER_EMAILS = setOf("makulafabre@gmail.com")
+
 /** Google Play purchases become entitlements only after the server verifies them. */
 class PlayBilling(
     context: Context,
@@ -50,6 +53,11 @@ class PlayBilling(
         .setListener(this)
         .enablePendingPurchases(PendingPurchasesParams.newBuilder().enableOneTimeProducts().build())
         .build()
+
+    private fun isOwner(): Boolean {
+        val email = auth.session.value?.email?.trim()?.lowercase() ?: return false
+        return email in OWNER_EMAILS
+    }
 
     fun start() {
         restoreCachedAccess()
@@ -89,7 +97,7 @@ class PlayBilling(
         val userId = auth.session.value?.userId
         val cachedExpiry = prefs.getLong("expiry", 0L)
         expiresAt.value = if (userId != null && prefs.getString("user", null) == userId) cachedExpiry else 0L
-        active.value = expiresAt.value > System.currentTimeMillis()
+        active.value = isOwner() || expiresAt.value > System.currentTimeMillis()
     }
 
     fun onSessionChanged() {
@@ -110,6 +118,10 @@ class PlayBilling(
             expiresAt.value = 0L
             return
         }
+        if (isOwner()) {
+            active.value = true
+            return
+        }
         try {
             val json = auth.backendRequest("/api/public/android/subscription")
             applyStatus(json)
@@ -124,7 +136,7 @@ class PlayBilling(
         val expiry = if (expiryText.isBlank() || expiryText == "null") 0L
             else parseIsoMillis(expiryText)
         val granted = json.optBoolean("active") && expiry > System.currentTimeMillis()
-        active.value = granted
+        active.value = granted || isOwner()
         expiresAt.value = if (granted) expiry else 0L
         prefs.edit().putString("user", userId).putLong("expiry", expiresAt.value).apply()
     }
@@ -132,6 +144,11 @@ class PlayBilling(
     fun subscribe(activity: Activity) {
         if (auth.session.value == null) {
             notice.value = "Sign in before subscribing."
+            return
+        }
+        if (isOwner()) {
+            active.value = true
+            notice.value = "Premium is free on this owner account."
             return
         }
         val details = product
