@@ -41,6 +41,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         lockMode.value = LockSettings.mode(this)
+        if (intent?.action == LockScreenService.ACTION_LOCK_NOW) LockScreenService.releaseUntilNextScreenOff(this)
         showOverLockScreen()
         applyLockWindowMode()
         goFullScreen()
@@ -79,6 +80,7 @@ class MainActivity : ComponentActivity() {
                             LockSettings.setMode(this@MainActivity, mode)
                             lockMode.value = mode
                             verifiedForCycle = false
+                            showOverLockScreen()
                             applyLockWindowMode()
                         },
                     )
@@ -93,12 +95,18 @@ class MainActivity : ComponentActivity() {
 
     /** Zipper shows ON TOP of the phone lock. It does not remove the lock yet. */
     private fun showOverLockScreen() {
+        // Only Always-on wakes the display itself. Other modes wait silently behind the dark screen
+        // so the zipper is already there when the power button is pressed.
+        val wake = lockMode.value == LockMode.ALWAYS_ON
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             setShowWhenLocked(true)
-            setTurnScreenOn(true)
+            setTurnScreenOn(wake)
         } else {
             @Suppress("DEPRECATION")
-            window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
+            window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
+            @Suppress("DEPRECATION")
+            if (wake) window.addFlags(WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
+            else window.clearFlags(WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
         }
     }
 
@@ -244,6 +252,9 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (::auth.isInitialized && handleAuthIntent(intent)) return
+        // Notification "Lock" button: zip up right now; no relock loop on the next screen-on.
+        if (intent.action == LockScreenService.ACTION_LOCK_NOW) LockScreenService.releaseUntilNextScreenOff(this)
+        showAccount.value = false
         openingPhone = false
         verifiedForCycle = false
         authenticationInProgress = false
