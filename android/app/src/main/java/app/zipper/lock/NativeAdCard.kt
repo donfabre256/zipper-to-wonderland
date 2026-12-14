@@ -8,6 +8,11 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.material3.Text
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import com.google.android.gms.ads.AdListener
@@ -24,20 +29,38 @@ const val ADMOB_NATIVE_UNIT_ID = "ca-app-pub-1017076635200974/7136822122"
 fun NativeAdCard(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     var ad by remember { mutableStateOf<NativeAd?>(null) }
+    var failure by remember { mutableStateOf<String?>(null) }
+    var attempt by remember { mutableIntStateOf(0) }
 
-    DisposableEffect(Unit) {
+    // Retry after a no-fill: new AdMob apps often fill slowly at first.
+    LaunchedEffect(failure) {
+        if (failure != null && attempt < 5) { kotlinx.coroutines.delay(30_000L); attempt += 1 }
+    }
+
+    DisposableEffect(attempt) {
         var disposed = false
         AdLoader.Builder(context, ADMOB_NATIVE_UNIT_ID)
-            .forNativeAd { loaded -> if (disposed) loaded.destroy() else ad = loaded }
+            .forNativeAd { loaded -> if (disposed) loaded.destroy() else { ad?.destroy(); ad = loaded; failure = null } }
             .withAdListener(object : AdListener() {
-                override fun onAdFailedToLoad(error: LoadAdError) {}
+                override fun onAdFailedToLoad(error: LoadAdError) {
+                    android.util.Log.e("ZipperAdMob", "Native ad failed: ${error.code} ${error.message}")
+                    failure = "AdMob ad not loaded (code ${error.code}: ${error.message})"
+                }
             })
             .build()
             .loadAd(AdRequest.Builder().build())
-        onDispose { disposed = true; ad?.destroy(); ad = null }
+        onDispose { disposed = true }
     }
+    DisposableEffect(Unit) { onDispose { ad?.destroy(); ad = null } }
 
-    val current = ad ?: return
+    val current = ad
+    if (current == null) {
+        // Debug APKs show why the ad is missing so it can be fixed; release builds show nothing.
+        val reason = failure
+        if (BuildConfig.DEBUG && reason != null) Text(reason, fontSize = 10.sp, color = androidx.compose.ui.graphics.Color.White,
+            modifier = modifier.background(androidx.compose.ui.graphics.Color(0x99000000)).padding(4.dp))
+        return
+    }
     AndroidView(
         modifier = modifier,
         factory = { ctx -> NativeAdView(ctx) },
