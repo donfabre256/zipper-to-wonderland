@@ -232,7 +232,7 @@ class CloudAuth(context: Context) {
             val response = cloudRequest(
                 "/rest/v1/profiles?id=eq.${current.userId}", "PATCH",
                 JSONObject().put("display_name", displayName.trim().take(120))
-                    .put("updated_at", java.time.Instant.now().toString()),
+                    .put("updated_at", isoNow()),
                 validAccessToken(),
             )
             requireSuccess(response, "Could not save the profile.")
