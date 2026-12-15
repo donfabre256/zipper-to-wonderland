@@ -1,5 +1,6 @@
 package app.zipper.lock
 
+import android.content.Context
 import android.graphics.Matrix
 import android.graphics.SurfaceTexture
 import android.media.MediaPlayer
@@ -9,6 +10,7 @@ import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -27,9 +29,10 @@ internal fun VideoSkinFabric(
     onError: () -> Unit,
 ) {
     val owner = LocalLifecycleOwner.current
+    val appContext = LocalContext.current.applicationContext
     val frameCallback by rememberUpdatedState(onFrame)
     val errorCallback by rememberUpdatedState(onError)
-    val controller = remember(source) { VideoFabricPlayer(source, { frameCallback(it) }, { errorCallback() }) }
+    val controller = remember(source) { VideoFabricPlayer(appContext, source, { frameCallback(it) }, { errorCallback() }) }
     val shape = GenericShape { size, _ ->
         val cx = size.width / 2f
         val bottom = pullY.coerceIn(0f, size.height)
@@ -68,6 +71,7 @@ internal fun VideoSkinFabric(
 }
 
 private class VideoFabricPlayer(
+    private val context: Context,
     private val source: String,
     private val onFrame: (Boolean) -> Unit,
     private val onError: () -> Unit,
@@ -113,7 +117,12 @@ private class VideoFabricPlayer(
     }
 
     private fun load(media: MediaPlayer) {
-        media.setDataSource(playlist.getOrElse(index) { playlist.first() })
+        val path = playlist.getOrElse(index) { playlist.first() }
+        if (path.startsWith("raw:")) {
+            // Built-in skins are stored uncompressed in the APK and played straight from it.
+            val id = context.resources.getIdentifier(path.removePrefix("raw:"), "raw", context.packageName)
+            context.resources.openRawResourceFd(id).use { media.setDataSource(it.fileDescriptor, it.startOffset, it.length) }
+        } else media.setDataSource(path)
         media.isLooping = playlist.size <= 1
         media.prepareAsync()
     }
