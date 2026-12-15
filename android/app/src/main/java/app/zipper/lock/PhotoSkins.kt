@@ -31,3 +31,12 @@ val PHOTO_SKINS = listOf(
     PhotoSkin("monogram", "Designer Monogram", "https://zipper-to-wonderland.lovable.app/__l5e/assets-v1/c4bfeca3-c4c2-4294-87de-3ca8e598bd21/skin-monogram.webp", "https://zipper-to-wonderland.lovable.app/__l5e/assets-v1/12b419e2-3f95-4226-beb2-dcde5f9e5e2d/monogram-preview.webp", "https://zipper-to-wonderland.lovable.app/__l5e/assets-v1/47d11419-5a33-4af6-9786-48340162155e/monogram-pull.webp", "https://zipper-to-wonderland.lovable.app/__l5e/assets-v1/b6ee6d0d-bcfc-4898-875e-ca3d0b874220/monogram-tooth.webp"),
     PhotoSkin("streetwear", "Streetwear Red", "https://zipper-to-wonderland.lovable.app/__l5e/assets-v1/79d3e0e9-b33e-4fb7-a83d-a065d245f9fd/skin-streetwear.webp", "https://zipper-to-wonderland.lovable.app/__l5e/assets-v1/6ab2f714-3807-4ef2-9ed8-bee3b0345fa3/streetwear-preview.webp", "https://zipper-to-wonderland.lovable.app/__l5e/assets-v1/ea743cd0-08b8-4afa-8937-2e774be09ecf/streetwear-pull.webp", "https://zipper-to-wonderland.lovable.app/__l5e/assets-v1/1b942a85-d071-43d8-8cf3-7f5307326c1c/streetwear-tooth.webp"),
 )
+
+/** Built-in looping video skins, bundled in the APK so they play offline. All use the blue-and-gold lightning zipper. */
+val VIDEO_SKINS = listOf(
+    PhotoSkin("video-jungle-dragon", "Jungle Dragon", "res:video_jungle_dragon_cover", "res:video_jungle_dragon_preview", "res:bolt_pull", "res:bolt_tooth", classic = true, video = "raw:video_jungle_dragon"),
+    PhotoSkin("video-green-hood", "Green Hood", "res:video_green_hood_cover", "res:video_green_hood_preview", "res:bolt_pull", "res:bolt_tooth", classic = true, video = "raw:video_green_hood"),
+    PhotoSkin("video-neon-plasma", "Neon Plasma", "res:video_neon_plasma_cover", "res:video_neon_plasma_preview", "res:bolt_pull", "res:bolt_tooth", classic = true, video = "raw:video_neon_plasma"),
+    PhotoSkin("video-galaxy-warp", "Galaxy Warp", "res:video_galaxy_warp_cover", "res:video_galaxy_warp_preview", "res:bolt_pull", "res:bolt_tooth", classic = true, video = "raw:video_galaxy_warp"),
+    PhotoSkin("video-aurora-night", "Aurora Night", "res:video_aurora_night_cover", "res:video_aurora_night_preview", "res:bolt_pull", "res:bolt_tooth", classic = true, video = "raw:video_aurora_night"),
+)
