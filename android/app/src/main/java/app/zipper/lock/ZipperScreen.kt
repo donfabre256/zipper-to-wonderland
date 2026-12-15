@@ -98,10 +98,10 @@ fun ZipperScreen(
     var importing by remember { mutableStateOf(false) }
     val density = LocalDensity.current
 
+    // Always reopen on the skin the user last chose. Premium status loads a moment later,
+    // so the skin is never dropped just because the subscription check hasn't finished yet.
     var skin by remember {
-        mutableStateOf(customStore.catalog().firstOrNull {
-            it.id == access.selected && access.isUnlocked(skinAccessIndex(it), it.id)
-        } ?: PHOTO_SKINS[0])
+        mutableStateOf(customStore.catalog().firstOrNull { it.id == access.selected } ?: PHOTO_SKINS[0])
     }
     var hw by remember { mutableStateOf<SkinHardware?>(null) }
     var videoFrame by remember(skin.cover) { mutableStateOf(false) }
@@ -196,10 +196,10 @@ fun ZipperScreen(
     }
     val date = remember(now) { SimpleDateFormat("EEEE, MMMM d", Locale.getDefault()).format(now) }
     LaunchedEffect(now.time, resetKey, premium) {
-        if (!access.isUnlocked(skinAccessIndex(skin), skin.id, now.time)) {
-            skin = PHOTO_SKINS.first()
-            access.selected = skin.id
-        }
+        // Show the free skin only while the chosen one is really locked, but keep the choice saved
+        // so it comes back as soon as Premium loads or the skin is unlocked again.
+        val chosen = customStore.catalog().firstOrNull { it.id == access.selected } ?: PHOTO_SKINS.first()
+        skin = if (access.isUnlocked(skinAccessIndex(chosen), chosen.id, now.time)) chosen else PHOTO_SKINS.first()
     }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
