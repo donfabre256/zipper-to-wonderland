@@ -38,7 +38,7 @@ internal class CustomSkinStore(private val context: Context) {
         )
     }
 
-    fun catalog(): List<PhotoSkin> = PHOTO_SKINS + listOfNotNull(skin(false), skin(true))
+    fun catalog(): List<PhotoSkin> = PHOTO_SKINS + VIDEO_SKINS + listOfNotNull(skin(false), skin(true))
 
     suspend fun savePickedMedia(uri: Uri, video: Boolean): PhotoSkin = savePickedMedia(listOf(uri), video)
 
@@ -104,5 +104,7 @@ internal class CustomSkinStore(private val context: Context) {
 internal fun skinAccessIndex(skin: PhotoSkin): Int = when (skin.id) {
     "custom-photo" -> PHOTO_SKINS.size
     "custom-video" -> PHOTO_SKINS.size + 1
-    else -> PHOTO_SKINS.indexOfFirst { it.id == skin.id }
+    else -> PHOTO_SKINS.indexOfFirst { it.id == skin.id }.takeIf { it >= 0 }
+        ?: VIDEO_SKINS.indexOfFirst { it.id == skin.id }.takeIf { it >= 0 }?.let { PHOTO_SKINS.size + 2 + it }
+        ?: -1
 }
