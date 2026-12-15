@@ -413,8 +413,17 @@ fun ZipperScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            PHOTO_SKINS.forEachIndexed { index, itemSkin ->
-                                if (!premium && index > 0 && index % 4 == 0) item(span = { GridItemSpan(maxLineSpan) }) { NativeAdCard() }
+                            for (videoSection in listOf(false, true)) {
+                            item(key = if (videoSection) "title-video" else "title-photo", span = { GridItemSpan(maxLineSpan) }) {
+                                Text(
+                                    if (videoSection) "🎬 Video skins" else "🖼 Photo skins",
+                                    color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(top = if (videoSection) 8.dp else 0.dp)
+                                )
+                            }
+                            (if (videoSection) VIDEO_SKINS else PHOTO_SKINS).forEachIndexed { position, itemSkin ->
+                                val index = skinAccessIndex(itemSkin)
+                                if (!premium && position > 0 && position % 4 == 0) item(span = { GridItemSpan(maxLineSpan) }) { NativeAdCard() }
                                 item(key = itemSkin.id) {
                                     val unlocked = access.isUnlocked(index, itemSkin.id)
                                     Box(
@@ -450,15 +459,16 @@ fun ZipperScreen(
                                     }
                                 }
                             }
-                            item(key = "upload-photo") {
+                            if (!videoSection) item(key = "upload-photo") {
                                 CustomMediaCard(customPhoto, false, skin.id, access, importing,
                                     onPick = { photoPicker.launch(arrayOf("image/*")) },
                                     onSelect = { customPhoto?.let { chooseSkin(it) } })
                             }
-                            item(key = "upload-video") {
+                            if (videoSection) item(key = "upload-video") {
                                 CustomMediaCard(customVideo, true, skin.id, access, importing,
                                     onPick = { videoPicker.launch(arrayOf("video/*")) },
                                     onSelect = { customVideo?.let { chooseSkin(it) } })
+                            }
                             }
                         }
                     }
@@ -609,7 +619,7 @@ private fun WallpaperBackdrop() {
     )
 }
 
-private fun tapeColor(id: String): Color = when (id) {
+private fun tapeColor(id: String): Color = if (id.startsWith("video-")) Color(0xFF0A1630) else when (id) {
     "cursed" -> Color(0xFF2A3FD1)
     "inferno" -> Color(0xFF1F6BE0)
     "clash" -> Color(0xFF1A1A1A)
