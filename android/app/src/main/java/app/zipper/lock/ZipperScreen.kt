@@ -360,13 +360,13 @@ fun ZipperScreen(
             }
         }
 
-        if (!hideText) Column(Modifier.fillMaxWidth().padding(top = 56.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (!hideText) Column(Modifier.fillMaxWidth().displayCutoutPadding().padding(top = 56.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(time, fontSize = 68.sp, fontWeight = FontWeight.Bold, color = Color.White)
             Text(date, fontSize = 15.sp, color = Color.White.copy(alpha = 0.85f))
         }
         Text(
             if (hideText) "⚙" else "⚙ Settings", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.align(Alignment.TopEnd).padding(top = 18.dp, end = 18.dp)
+            modifier = Modifier.align(Alignment.TopEnd).displayCutoutPadding().padding(top = 18.dp, end = 18.dp)
                 .background(Color.Black.copy(0.5f), RoundedCornerShape(20.dp)).clickable { showSettings = true }
                 .padding(horizontal = 12.dp, vertical = 7.dp)
         )
@@ -387,14 +387,14 @@ fun ZipperScreen(
 
         if (!hideText) Text(
             "Open phone", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(start = 18.dp, bottom = 120.dp)
+            modifier = Modifier.align(Alignment.BottomStart).navigationBarsPadding().displayCutoutPadding().padding(start = 18.dp, bottom = 120.dp)
                 .background(Color.Black.copy(0.5f), RoundedCornerShape(20.dp)).clickable { onUnlocked() }
                 .padding(horizontal = 14.dp, vertical = 8.dp)
         )
 
         Text(
             if (hideText) "🎨" else "🎨 Skins", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 18.dp, bottom = 120.dp)
+            modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().displayCutoutPadding().padding(end = 18.dp, bottom = 120.dp)
                 .background(Color.Black.copy(0.5f), RoundedCornerShape(20.dp)).clickable { showPack = true }
                 .padding(horizontal = 14.dp, vertical = 8.dp)
         )
@@ -511,7 +511,7 @@ fun ZipperScreen(
                         if (isVideo && !settingWallpaper) {
                             TextButton({
                                 showWallpaper = false
-                                val note = activity?.let { openVideoWallpaper(it, skin) } ?: "Could not open wallpaper settings."
+                                val note = if (activity != null) openVideoWallpaper(activity, skin) else "Could not open wallpaper settings."
                                 if (note != null) Toast.makeText(context, note, Toast.LENGTH_LONG).show()
                             }) { Text("🎬 Set moving wallpaper") }
                             TextButton({ applyPhoto(WallpaperTarget.BOTH) }) { Text("🖼 Use a still picture instead") }
