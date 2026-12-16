@@ -120,6 +120,8 @@ fun ZipperScreen(
     val shownSwing = if (dragging) dragSwing else swing.value
     var showPack by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
+    var showWallpaper by remember { mutableStateOf(false) }
+    var settingWallpaper by remember { mutableStateOf(false) }
     var verified by remember { mutableStateOf(false) }
     var pendingUnlock by remember { mutableStateOf<PhotoSkin?>(null) }
     var accessTick by remember { mutableIntStateOf(0) }
@@ -406,6 +408,13 @@ fun ZipperScreen(
                 ) {
                     Text("Skin Pack", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                     Text(if (premium) "Premium · every skin unlocked" else "First skin free · watch an ad to unlock others for 24 hours", color = Color.White.copy(0.6f), fontSize = 12.sp)
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "🖼 Use \"${skin.name}\" as phone wallpaper",
+                        color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.background(Color(0xFF2A3FD1), RoundedCornerShape(20.dp))
+                            .clickable { showWallpaper = true }.padding(horizontal = 14.dp, vertical = 8.dp)
+                    )
                     Spacer(Modifier.height(10.dp))
                     key(accessTick) {
                         LazyVerticalGrid(
@@ -474,6 +483,47 @@ fun ZipperScreen(
                     }
                 }
             }
+        }
+
+        if (showWallpaper) {
+            val isVideo = skin.video != null
+            fun applyPhoto(target: WallpaperTarget) {
+                if (settingWallpaper) return
+                settingWallpaper = true
+                val chosen = skin
+                scope.launch {
+                    val error = setPhotoWallpaper(context, chosen, target)
+                    settingWallpaper = false
+                    showWallpaper = false
+                    Toast.makeText(context, error ?: "Wallpaper set to ${chosen.name}", Toast.LENGTH_LONG).show()
+                }
+            }
+            AlertDialog(
+                onDismissRequest = { if (!settingWallpaper) showWallpaper = false },
+                title = { Text("Set as wallpaper") },
+                text = {
+                    Column {
+                        Text(
+                            if (settingWallpaper) "Setting wallpaper…"
+                            else if (isVideo) "Play \"${skin.name}\" as a moving wallpaper. Android will show a preview — tap Set wallpaper there."
+                            else "Where should \"${skin.name}\" appear?"
+                        )
+                        if (isVideo && !settingWallpaper) {
+                            TextButton({
+                                showWallpaper = false
+                                val note = activity?.let { openVideoWallpaper(it, skin) } ?: "Could not open wallpaper settings."
+                                if (note != null) Toast.makeText(context, note, Toast.LENGTH_LONG).show()
+                            }) { Text("🎬 Set moving wallpaper") }
+                            TextButton({ applyPhoto(WallpaperTarget.BOTH) }) { Text("🖼 Use a still picture instead") }
+                        } else if (!settingWallpaper) {
+                            TextButton({ applyPhoto(WallpaperTarget.HOME) }) { Text("Home screen") }
+                            TextButton({ applyPhoto(WallpaperTarget.LOCK) }) { Text("Lock screen") }
+                            TextButton({ applyPhoto(WallpaperTarget.BOTH) }) { Text("Both") }
+                        }
+                    }
+                },
+                confirmButton = { TextButton({ if (!settingWallpaper) showWallpaper = false }) { Text("Cancel") } },
+            )
         }
 
         if (showSettings) {
