@@ -1,7 +1,5 @@
 
 
-
-
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -15,9 +13,12 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.DISABLE_KEYGUARD" />
     <uses-permission android:name="com.google.android.gms.permission.AD_ID" />
-    <application android:label="Zipper Lock Screen" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" android:theme="@style/AppTheme" android:allowBackup="false">
+    <application android:label="Zipper Lock Screen" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" android:theme="@style/AppTheme" android:allowBackup="false" android:resizeableActivity="true">
+        <!-- Fill tall screens (Samsung 18.5:9, 20:9, 21:9 and foldables) instead of letterboxing on Android 7. -->
+        <meta-data android:name="android.max_aspect" android:value="4.0" />
         <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-1017076635200974~5446280592" />
-        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask" android:excludeFromRecents="true" android:showWhenLocked="true" android:screenOrientation="portrait">
+        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask" android:excludeFromRecents="true" android:showWhenLocked="true" android:screenOrientation="portrait" android:maxAspectRatio="4.0" android:resizeableActivity="true"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|density|keyboardHidden|navigation">
             <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
