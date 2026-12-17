@@ -34,6 +34,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
@@ -133,6 +134,7 @@ fun ZipperScreen(
     var showPrivacy by remember { mutableStateOf(false) }
     var settingWallpaper by remember { mutableStateOf(false) }
     var verified by remember { mutableStateOf(false) }
+    var loadingRewardedAd by remember { mutableStateOf(false) }
     var pendingUnlock by remember { mutableStateOf<PhotoSkin?>(null) }
     var accessTick by remember { mutableIntStateOf(0) }
     var lastTooth by remember { mutableIntStateOf(0) }
@@ -641,6 +643,21 @@ fun ZipperScreen(
             )
         }
 
+        if (loadingRewardedAd) {
+            AlertDialog(
+                onDismissRequest = {},
+                title = { Text("Loading rewarded ad") },
+                text = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(14.dp))
+                        Text("Please wait while an ad loads.")
+                    }
+                },
+                confirmButton = {},
+            )
+        }
+
         pendingUnlock?.let { selected ->
             AlertDialog(
                 onDismissRequest = { pendingUnlock = null },
@@ -654,7 +671,7 @@ fun ZipperScreen(
                 confirmButton = {
                     TextButton({
                         pendingUnlock = null
-                        if (activity != null) showRewardedAd(activity, onReward = {
+                        if (activity != null) showRewardedAd(activity, onLoading = { loadingRewardedAd = it }, onReward = {
                             if (!access.recordAd(selected.id)) {
                                 accessTick++
                                 pendingUnlock = selected

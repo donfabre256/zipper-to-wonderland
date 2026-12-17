@@ -16,6 +16,8 @@ it("uses AdMob test ads while test mode is enabled", () => {
   expect(kotlin).toContain('private const val ADMOB_TEST_REWARDED_AD_UNIT_ID = "ca-app-pub-3940256099942544/5224354917"');
   expect(kotlin).toContain("val adUnitId = if (ADMOB_TEST_MODE)");
   expect(kotlin).toContain("RewardedAd.load(");
+  expect(kotlin).toContain("onLoading(true)");
+  expect(kotlin).toContain("onLoading(false)");
   expect(kotlin).toContain("ad.show(activity)");
   expect(kotlin).toContain("rewardEarned = true");
   expect(nativeKotlin).toContain('const val ADMOB_PRODUCTION_NATIVE_UNIT_ID = "ca-app-pub-1017076635200974/7136822122"');

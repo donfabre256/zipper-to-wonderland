@@ -22,7 +22,13 @@ fun initAdMob(context: Context) {
 }
 
 /** Loads and shows an AdMob rewarded ad; the reward is granted only after onUserEarnedReward. */
-fun showRewardedAd(activity: Activity, onReward: () -> Unit, onFail: (String) -> Unit) {
+fun showRewardedAd(
+    activity: Activity,
+    onLoading: (Boolean) -> Unit,
+    onReward: () -> Unit,
+    onFail: (String) -> Unit,
+) {
+    onLoading(true)
     val adUnitId = if (ADMOB_TEST_MODE) ADMOB_TEST_REWARDED_AD_UNIT_ID else ADMOB_PRODUCTION_REWARDED_AD_UNIT_ID
     RewardedAd.load(
         activity,
@@ -32,13 +38,21 @@ fun showRewardedAd(activity: Activity, onReward: () -> Unit, onFail: (String) ->
             override fun onAdLoaded(ad: RewardedAd) {
                 var rewardEarned = false
                 ad.fullScreenContentCallback = object : FullScreenContentCallback() {
+                    override fun onAdShowedFullScreenContent() {
+                        activity.runOnUiThread { onLoading(false) }
+                    }
+
                     override fun onAdFailedToShowFullScreenContent(error: AdError) {
                         Log.e(ADMOB_ADS_TAG, "Rewarded ad failed to show: ${error.message}")
-                        activity.runOnUiThread { onFail("Ad could not play: ${error.message}") }
+                        activity.runOnUiThread {
+                            onLoading(false)
+                            onFail("Ad could not play: ${error.message}")
+                        }
                     }
 
                     override fun onAdDismissedFullScreenContent() {
                         activity.runOnUiThread {
+                            onLoading(false)
                             if (rewardEarned) onReward()
                             else onFail("Watch the full ad to unlock.")
                         }
@@ -51,7 +65,10 @@ fun showRewardedAd(activity: Activity, onReward: () -> Unit, onFail: (String) ->
 
             override fun onAdFailedToLoad(error: LoadAdError) {
                 Log.e(ADMOB_ADS_TAG, "Rewarded ad failed to load: ${error.message}")
-                activity.runOnUiThread { onFail("No ad loaded: ${error.message}") }
+                activity.runOnUiThread {
+                    onLoading(false)
+                    onFail("No ad loaded: ${error.message}")
+                }
             }
         },
     )
