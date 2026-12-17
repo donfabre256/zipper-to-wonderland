@@ -57,6 +57,8 @@ class LockScreenService : Service() {
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
+            // "Wallpaper only": the skin is just the phone wallpaper, so never show the zipper lock.
+            if (!SkinUsage.get(context).usesZipper) { releaseUntilNextScreenOff(context); return }
             when (intent.action) {
                 Intent.ACTION_SCREEN_OFF -> {
                     SkinImageCache.preloadSelected(context)
