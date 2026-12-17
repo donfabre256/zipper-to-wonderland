@@ -22,6 +22,6 @@ All 23 skins reuse the web app's existing pictures. Every cover, thumbnail, pull
 
 ## Ads
 
-The skin pack uses the production AdMob native unit `ca-app-pub-1017076635200974/7136822122`; the configured AdMob App ID is in `AndroidManifest.xml`. Rewarded skin unlocking is currently in test mode and uses Google's official rewarded test unit `ca-app-pub-3940256099942544/5224354917`. Set `ADMOB_TEST_MODE = false` to use the production rewarded unit `ca-app-pub-1017076635200974/8277185387`. Only an earned rewarded-ad completion grants 24-hour access.
+The configured AdMob App ID is in `AndroidManifest.xml`. While `ADMOB_TEST_MODE = true`, native placements use Google's official native test unit `ca-app-pub-3940256099942544/2247696110`, and rewarded skin unlocking uses Google's official rewarded test unit `ca-app-pub-3940256099942544/5224354917`. Set `ADMOB_TEST_MODE = false` to use the production native unit `ca-app-pub-1017076635200974/7136822122` and rewarded unit `ca-app-pub-1017076635200974/8277185387`. Only an earned rewarded-ad completion grants 24-hour access.
 
 Do not tap live ads on your own phone. Configure consent and privacy disclosures before store distribution. Physical-device testing is required to verify ad fill, rewards, background launch behavior, and manufacturer-specific lock-screen restrictions.

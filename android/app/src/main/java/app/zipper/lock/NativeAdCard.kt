@@ -22,12 +22,14 @@ import com.google.android.gms.ads.LoadAdError
 import com.google.android.gms.ads.nativead.NativeAd
 import com.google.android.gms.ads.nativead.NativeAdView
 
-const val ADMOB_NATIVE_UNIT_ID = "ca-app-pub-1017076635200974/7136822122"
+const val ADMOB_PRODUCTION_NATIVE_UNIT_ID = "ca-app-pub-1017076635200974/7136822122"
+private const val ADMOB_TEST_NATIVE_UNIT_ID = "ca-app-pub-3940256099942544/2247696110"
 
 /** Live AdMob native ad rendered with SDK-owned views. Shows nothing until an ad loads. */
 @Composable
 fun NativeAdCard(modifier: Modifier = Modifier) {
     val context = LocalContext.current
+    val adUnitId = if (ADMOB_TEST_MODE) ADMOB_TEST_NATIVE_UNIT_ID else ADMOB_PRODUCTION_NATIVE_UNIT_ID
     var ad by remember { mutableStateOf<NativeAd?>(null) }
     var failure by remember { mutableStateOf<String?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
@@ -39,7 +41,7 @@ fun NativeAdCard(modifier: Modifier = Modifier) {
 
     DisposableEffect(attempt) {
         var disposed = false
-        AdLoader.Builder(context, ADMOB_NATIVE_UNIT_ID)
+        AdLoader.Builder(context, adUnitId)
             .forNativeAd { loaded -> if (disposed) loaded.destroy() else { ad?.destroy(); ad = loaded; failure = null } }
             .withAdListener(object : AdListener() {
                 override fun onAdFailedToLoad(error: LoadAdError) {
