@@ -27,7 +27,14 @@ class SkinAccess(context: Context) {
     }
     var selected: String?
         get() = prefs.getString("selected", null)
-        set(v) { prefs.edit().putString("selected", v).apply() }
+        // commit(): written to storage immediately, so the choice survives a crash or sudden close.
+        set(v) { prefs.edit().putString("selected", v).commit() }
+    /** Called while the subscription is confirmed active. */
+    fun rememberPremium(now: Long = System.currentTimeMillis()) {
+        if (now - prefs.getLong("premium_seen", 0L) > 60_000L) prefs.edit().putLong("premium_seen", now).apply()
+    }
+    /** Premium seen in the last 3 days: used only until the live subscription check finishes. */
+    fun recentlyPremium(now: Long = System.currentTimeMillis()) = now - prefs.getLong("premium_seen", 0L) < 3L * UNLOCK_DURATION_MS
     var hideText: Boolean
         get() = prefs.getBoolean("hide_text", false)
         set(v) { prefs.edit().putBoolean("hide_text", v).apply() }
