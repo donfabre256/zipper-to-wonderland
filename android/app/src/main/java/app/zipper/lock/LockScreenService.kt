@@ -112,6 +112,19 @@ class LockScreenService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int) = START_STICKY
+
+    /** Swiping the app away from Recents must not switch the lock off: start the listener again. */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        super.onTaskRemoved(rootIntent)
+        val again = Intent(this, LockScreenService::class.java)
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        val restart = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) PendingIntent.getForegroundService(this, 12, again, flags)
+            else PendingIntent.getService(this, 12, again, flags)
+        val alarms = getSystemService(Context.ALARM_SERVICE) as android.app.AlarmManager
+        try {
+            alarms.set(android.app.AlarmManager.ELAPSED_REALTIME, android.os.SystemClock.elapsedRealtime() + 1000, restart)
+        } catch (_: Exception) { }
+    }
     override fun onDestroy() { unregisterReceiver(screenReceiver); super.onDestroy() }
     override fun onBind(intent: Intent?): IBinder? = null
 }
