@@ -39,4 +39,15 @@ val VIDEO_SKINS = listOf(
     PhotoSkin("video-neon-plasma", "Neon Plasma", "res:video_neon_plasma_cover", "res:video_neon_plasma_preview", "res:bolt_pull", "res:bolt_tooth", classic = true, video = "raw:video_neon_plasma"),
     PhotoSkin("video-galaxy-warp", "Galaxy Warp", "res:video_galaxy_warp_cover", "res:video_galaxy_warp_preview", "res:bolt_pull", "res:bolt_tooth", classic = true, video = "raw:video_galaxy_warp"),
     PhotoSkin("video-aurora-night", "Aurora Night", "res:video_aurora_night_cover", "res:video_aurora_night_preview", "res:bolt_pull", "res:bolt_tooth", classic = true, video = "raw:video_aurora_night"),
+    // Football legends pack
+    PhotoSkin("video-goat-throne", "GOAT Throne", "res:video_goat_throne_cover", "res:video_goat_throne_preview", "res:bolt_pull", "res:bolt_tooth", classic = true, video = "raw:video_goat_throne"),
+    PhotoSkin("video-neymar-ten", "Neymar 10", "res:video_neymar_ten_cover", "res:video_neymar_ten_preview", "res:bolt_pull", "res:bolt_tooth", classic = true, video = "raw:video_neymar_ten"),
+    PhotoSkin("video-cr7-legend", "CR7 Legend", "res:video_cr7_suit_cover", "res:video_cr7_suit_preview", "res:bolt_pull", "res:bolt_tooth", classic = true, video = "raw:video_cr7_suit"),
+    PhotoSkin("video-blue-lion", "Blue Lion", "res:video_blue_lion_cover", "res:video_blue_lion_preview", "res:bolt_pull", "res:bolt_tooth", classic = true, video = "raw:video_blue_lion"),
+    PhotoSkin("video-barca-star", "Barça Star", "res:video_barca_star_cover", "res:video_barca_star_preview", "res:bolt_pull", "res:bolt_tooth", classic = true, video = "raw:video_barca_star"),
+    PhotoSkin("video-golden-ten", "Golden Ten", "res:video_golden_ten_cover", "res:video_golden_ten_preview", "res:bolt_pull", "res:bolt_tooth", classic = true, video = "raw:video_golden_ten"),
+    PhotoSkin("video-cold-palmer", "Cold Palmer", "res:video_cold_palmer_cover", "res:video_cold_palmer_preview", "res:bolt_pull", "res:bolt_tooth", classic = true, video = "raw:video_cold_palmer"),
+    PhotoSkin("video-red-thunder", "Red Thunder", "res:video_red_thunder_cover", "res:video_red_thunder_preview", "res:bolt_pull", "res:bolt_tooth", classic = true, video = "raw:video_red_thunder"),
+    PhotoSkin("video-neon-seven", "Neon Seven", "res:video_neon_seven_cover", "res:video_neon_seven_preview", "res:bolt_pull", "res:bolt_tooth", classic = true, video = "raw:video_neon_seven"),
+    PhotoSkin("video-siuuu", "Siuuu", "res:video_siuuu_cover", "res:video_siuuu_preview", "res:bolt_pull", "res:bolt_tooth", classic = true, video = "raw:video_siuuu"),
 )
