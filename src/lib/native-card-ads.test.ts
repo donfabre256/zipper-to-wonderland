@@ -4,7 +4,7 @@ import { getNativeCardBridge } from "./native-card-ads";
 afterEach(() => {
   delete window.AdMobBridge;
 });
-it("uses the separate AdMob bridge without replacing Unity ads", () => {
+it("uses the separate AdMob bridge for native card ads", () => {
   const bridge = { isNativeApp: () => true, showNativeAd: vi.fn(), hideNativeAd: vi.fn() };
   window.AdMobBridge = bridge;
   expect(getNativeCardBridge()).toBe(bridge);

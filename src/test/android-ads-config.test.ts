@@ -8,11 +8,13 @@ it("registers the provided AdMob App ID", () => {
   );
 });
 
-it("uses the configured Unity Android game and rewarded placement in test mode", () => {
+it("uses AdMob test ads while test mode is enabled", () => {
   const kotlin = readFileSync("android/app/src/main/java/app/zipper/lock/RewardedAds.kt", "utf8");
-  expect(kotlin).toContain('const val UNITY_GAME_ID = "800418475"');
-  expect(kotlin).toContain('const val UNITY_REWARDED_PLACEMENT = "BP_Rewarded_Android"');
-  expect(kotlin).toContain("const val UNITY_TEST_MODE = true");
-  expect(kotlin).toContain("ensureUnityAdsInitialized(activity)");
-  expect(kotlin).toContain("UnityAds.load(UNITY_REWARDED_PLACEMENT");
+  expect(kotlin).toContain("const val ADMOB_TEST_MODE = true");
+  expect(kotlin).toContain('const val ADMOB_PRODUCTION_REWARDED_AD_UNIT_ID = "ca-app-pub-1017076635200974/8277185387"');
+  expect(kotlin).toContain('private const val ADMOB_TEST_REWARDED_AD_UNIT_ID = "ca-app-pub-3940256099942544/5224354917"');
+  expect(kotlin).toContain("val adUnitId = if (ADMOB_TEST_MODE)");
+  expect(kotlin).toContain("RewardedAd.load(");
+  expect(kotlin).toContain("ad.show(activity)");
+  expect(kotlin).toContain("rewardEarned = true");
 });

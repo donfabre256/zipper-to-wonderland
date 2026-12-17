@@ -7,8 +7,8 @@
 - [x] Add sponsored placements and tested 24-hour rewarded skin access.
 - [x] Add Android lock screen configuration and GitHub APK workflow.
 - [x] Verify ad flow, persistent countdown, and expiry.
-- [x] Connect Unity rewarded ads and native banners with safe web fallback.
-- [x] Verify reward callbacks, web flow, saved access, and Java compilation against Unity 4.12.5.
+- [x] Connect AdMob rewarded ads and native banners with safe web fallback.
+- [x] Verify reward callbacks, web flow, saved access, and Java compilation against AdMob 23.6.0.
 - [ ] Run the GitHub workflow and real-device tests, including photo/video import, unzipping, wake cycles, and test ads (requires GitHub workflow execution and an Android device).
 - [x] Keep 3D zipper smooth on phones while dragging, following the finger
 - [x] Bolder zipper depth and shadows on phone

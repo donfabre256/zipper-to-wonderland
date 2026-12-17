@@ -36,7 +36,7 @@ export function RewardedSkinAd({ skinId, name, onClose, onClaim }: { skinId: str
       <DialogTitle>{name}</DialogTitle>
       <DialogDescription>Watch Ad to Unlock for 24 Hours</DialogDescription>
       <div className="flex aspect-video flex-col items-center justify-center gap-3 rounded-lg bg-primary/10 text-primary">
-        <Gift className="h-12 w-12" /><span className="text-xs uppercase">{native ? "Unity Ads" : "Rewarded ad simulation"}</span>
+        <Gift className="h-12 w-12" /><span className="text-xs uppercase">{native ? "AdMob Ads" : "Rewarded ad simulation"}</span>
         <span role="status" className="text-3xl font-semibold tabular-nums">{native ? (waiting ? "Loading ad…" : rewardReady ? "Reward ready" : "Watch to unlock") : remaining === 0 ? "Reward ready" : `${remaining}s`}</span>
       </div>
       {!native && <progress aria-label="Ad watch progress" max={REWARDED_SECONDS} value={REWARDED_SECONDS - remaining} className="h-2 w-full accent-primary" />}

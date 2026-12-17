@@ -835,7 +835,7 @@ Account (optional)
 - If you sign in with Google or email, we store your email address, display name and avatar so your account and Premium work on your devices.
 
 Ads
-- Google AdMob and Unity Ads show ads and may use your advertising ID and basic device information to show and measure ads. You can reset or limit your advertising ID in your phone's Google settings.
+- Google AdMob shows ads and may use your advertising ID and basic device information to show and measure ads. You can reset or limit your advertising ID in your phone's Google settings.
 
 Payments
 - Premium is billed by Google Play. We never see your card details.

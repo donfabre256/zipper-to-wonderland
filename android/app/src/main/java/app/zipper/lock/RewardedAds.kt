@@ -3,132 +3,56 @@ package app.zipper.lock
 import android.app.Activity
 import android.content.Context
 import android.util.Log
-import com.unity3d.ads.IUnityAdsInitializationListener
-import com.unity3d.ads.IUnityAdsLoadListener
-import com.unity3d.ads.IUnityAdsShowListener
-import com.unity3d.ads.UnityAds
-import com.unity3d.ads.UnityAdsShowOptions
+import com.google.android.gms.ads.AdError
+import com.google.android.gms.ads.AdRequest
+import com.google.android.gms.ads.FullScreenContentCallback
+import com.google.android.gms.ads.LoadAdError
+import com.google.android.gms.ads.MobileAds
+import com.google.android.gms.ads.rewarded.RewardedAd
+import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback
 
-const val UNITY_GAME_ID = "800418475"
-const val UNITY_REWARDED_PLACEMENT = "Rewarded_Android"
-/** Keep test mode enabled while validating rewarded ads; turn off only for a production release. */
-const val UNITY_TEST_MODE = true
+const val ADMOB_TEST_MODE = true
+const val ADMOB_PRODUCTION_REWARDED_AD_UNIT_ID = "ca-app-pub-1017076635200974/8277185387"
+private const val ADMOB_TEST_REWARDED_AD_UNIT_ID = "ca-app-pub-3940256099942544/5224354917"
+private const val ADMOB_ADS_TAG = "ZipperAdMobAds"
 
-private const val UNITY_ADS_TAG = "ZipperUnityAds"
-private val initializationLock = Any()
-private var initializationInProgress = false
-private var initializationComplete = false
-private val initializationCallbacks = mutableListOf<(String?) -> Unit>()
-
-/** Initializes Unity once and lets callers wait for completion before requesting an ad. */
-fun initUnityAds(context: Context) {
-    ensureUnityAdsInitialized(context) { error ->
-        if (error != null) Log.e(UNITY_ADS_TAG, "Unity Ads initialization failed: $error")
-    }
+/** Initializes AdMob once and lets the app continue while SDK startup completes. */
+fun initAdMob(context: Context) {
+    MobileAds.initialize(context) {}
 }
 
-private fun ensureUnityAdsInitialized(context: Context, callback: (String?) -> Unit) {
-    var startInitialization = false
-    var alreadyInitialized = false
-
-    synchronized(initializationLock) {
-        if (initializationComplete || UnityAds.isInitialized) {
-            initializationComplete = true
-            alreadyInitialized = true
-        } else {
-            initializationCallbacks += callback
-            if (!initializationInProgress) {
-                initializationInProgress = true
-                startInitialization = true
-            }
-        }
-    }
-
-    if (alreadyInitialized) {
-        callback(null)
-        return
-    }
-    if (!startInitialization) return
-
-    try {
-        UnityAds.initialize(
-            context.applicationContext,
-            UNITY_GAME_ID,
-            UNITY_TEST_MODE,
-            object : IUnityAdsInitializationListener {
-                override fun onInitializationComplete() = finishInitialization(null)
-
-                override fun onInitializationFailed(
-                    error: UnityAds.UnityAdsInitializationError?,
-                    message: String?,
-                ) = finishInitialization("$error: $message")
-            },
-        )
-    } catch (error: Exception) {
-        finishInitialization(error.message ?: error.javaClass.simpleName)
-    }
-}
-
-private fun finishInitialization(error: String?) {
-    val callbacks = synchronized(initializationLock) {
-        initializationInProgress = false
-        initializationComplete = error == null
-        initializationCallbacks.toList().also { initializationCallbacks.clear() }
-    }
-    if (error != null) Log.e(UNITY_ADS_TAG, "Unity Ads initialization failed: $error")
-    callbacks.forEach { it(error) }
-}
-
-/** Loads and shows a Unity rewarded ad; onReward fires only when the ad is watched to the end. */
+/** Loads and shows an AdMob rewarded ad; the reward is granted only after onUserEarnedReward. */
 fun showRewardedAd(activity: Activity, onReward: () -> Unit, onFail: (String) -> Unit) {
-    ensureUnityAdsInitialized(activity) { initializationError ->
-        if (initializationError != null) {
-            activity.runOnUiThread { onFail("Ads could not start: $initializationError") }
-            return@ensureUnityAdsInitialized
-        }
+    val adUnitId = if (ADMOB_TEST_MODE) ADMOB_TEST_REWARDED_AD_UNIT_ID else ADMOB_PRODUCTION_REWARDED_AD_UNIT_ID
+    RewardedAd.load(
+        activity,
+        adUnitId,
+        AdRequest.Builder().build(),
+        object : RewardedAdLoadCallback() {
+            override fun onAdLoaded(ad: RewardedAd) {
+                var rewardEarned = false
+                ad.fullScreenContentCallback = object : FullScreenContentCallback() {
+                    override fun onAdFailedToShowFullScreenContent(error: AdError) {
+                        Log.e(ADMOB_ADS_TAG, "Rewarded ad failed to show: ${error.message}")
+                        activity.runOnUiThread { onFail("Ad could not play: ${error.message}") }
+                    }
 
-        activity.runOnUiThread {
-            UnityAds.load(UNITY_REWARDED_PLACEMENT, object : IUnityAdsLoadListener {
-                override fun onUnityAdsAdLoaded(placementId: String?) {
-                    UnityAds.show(
-                        activity,
-                        UNITY_REWARDED_PLACEMENT,
-                        UnityAdsShowOptions(),
-                        object : IUnityAdsShowListener {
-                            override fun onUnityAdsShowFailure(
-                                placementId: String?,
-                                error: UnityAds.UnityAdsShowError?,
-                                message: String?,
-                            ) {
-                                Log.e(UNITY_ADS_TAG, "Unity ad show failed ($placementId): $error: $message")
-                                activity.runOnUiThread { onFail("Ad could not play: $error $message") }
-                            }
-
-                            override fun onUnityAdsShowStart(placementId: String?) = Unit
-                            override fun onUnityAdsShowClick(placementId: String?) = Unit
-
-                            override fun onUnityAdsShowComplete(
-                                placementId: String?,
-                                state: UnityAds.UnityAdsShowCompletionState?,
-                            ) {
-                                activity.runOnUiThread {
-                                    if (state == UnityAds.UnityAdsShowCompletionState.COMPLETED) onReward()
-                                    else onFail("Watch the full ad to unlock.")
-                                }
-                            }
-                        },
-                    )
+                    override fun onAdDismissedFullScreenContent() {
+                        activity.runOnUiThread {
+                            if (rewardEarned) onReward()
+                            else onFail("Watch the full ad to unlock.")
+                        }
+                    }
                 }
-
-                override fun onUnityAdsFailedToLoad(
-                    placementId: String?,
-                    error: UnityAds.UnityAdsLoadError?,
-                    message: String?,
-                ) {
-                    Log.e(UNITY_ADS_TAG, "Unity ad load failed ($placementId): $error: $message")
-                    activity.runOnUiThread { onFail("No ad loaded ($placementId): $error $message") }
+                ad.show(activity) { _ ->
+                    rewardEarned = true
                 }
-            })
-        }
-    }
+            }
+
+            override fun onAdFailedToLoad(error: LoadAdError) {
+                Log.e(ADMOB_ADS_TAG, "Rewarded ad failed to load: ${error.message}")
+                activity.runOnUiThread { onFail("No ad loaded: ${error.message}") }
+            }
+        },
+    )
 }
