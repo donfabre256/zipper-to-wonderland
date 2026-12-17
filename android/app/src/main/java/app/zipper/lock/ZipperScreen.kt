@@ -1,5 +1,11 @@
 package app.zipper.lock
 
+import androidx.compose.foundation.layout.padding
+
+import androidx.compose.foundation.layout.size
+
+import androidx.compose.foundation.verticalScroll
+
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.WallpaperManager
@@ -90,7 +96,10 @@ fun ZipperScreen(
     val vibrator = remember { context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator }
     val scope = rememberCoroutineScope()
     val access = remember { SkinAccess(context) }
-    access.premium = premium
+    // Premium loads a moment after launch. Until it does, trust the last confirmed status so
+    // a Premium user's chosen skin (custom ones included) is never swapped for the free skin.
+    if (premium) access.rememberPremium()
+    access.premium = premium || access.recentlyPremium()
     var hideText by remember { mutableStateOf(access.hideText) }
     val customStore = remember { CustomSkinStore(context.applicationContext) }
     var customPhoto by remember { mutableStateOf(customStore.skin(false)) }
@@ -121,6 +130,7 @@ fun ZipperScreen(
     var showPack by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var showWallpaper by remember { mutableStateOf(false) }
+    var showPrivacy by remember { mutableStateOf(false) }
     var settingWallpaper by remember { mutableStateOf(false) }
     var verified by remember { mutableStateOf(false) }
     var pendingUnlock by remember { mutableStateOf<PhotoSkin?>(null) }
@@ -155,6 +165,16 @@ fun ZipperScreen(
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { importMedia(listOfNotNull(it), false) }
     // Pick 1 to 5 videos; they play one after another in a loop inside the zipper.
     val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { importMedia(it, true) }
+
+    // Power button / new lock cycle: always come back to the closed zipper, never to a menu
+    // that was left open (skin pack, settings, wallpaper or unlock dialogs).
+    LaunchedEffect(resetKey) {
+        showPack = false
+        showSettings = false
+        showPrivacy = false
+        if (!settingWallpaper) showWallpaper = false
+        pendingUnlock = null
+    }
 
     // Only a genuinely new lock cycle or mode change closes the zipper. Unlock handover leaves it open.
     LaunchedEffect(resetKey, mode) {
@@ -531,7 +551,30 @@ fun ZipperScreen(
                 onDismissRequest = { showSettings = false },
                 title = { Text("Lock settings") },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(
+                        Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        // The chosen skin, photo, video or your own, is saved on the phone and comes
+                        // back after the app closes, the phone restarts or the power button is pressed.
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                .clickable { showSettings = false; showPack = true }.padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(Modifier.size(44.dp, 72.dp).clip(RoundedCornerShape(8.dp))) {
+                                AsyncImage(
+                                    skinModel(context, skin.preview), skin.name,
+                                    Modifier.fillMaxSize(), contentScale = ContentScale.Crop
+                                )
+                            }
+                            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                Text("My lock screen skin", fontWeight = FontWeight.SemiBold)
+                                Text(skin.name, fontSize = 13.sp)
+                                Text("Saved. Stays on even if the app closes or the phone restarts.", fontSize = 11.sp)
+                            }
+                            Text("Change", fontWeight = FontWeight.SemiBold)
+                        }
                         Row(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
                                 .clickable { hideText = !hideText; access.hideText = hideText }.padding(vertical = 4.dp),
@@ -565,6 +608,15 @@ fun ZipperScreen(
                                 }
                             }
                         }
+                        SettingsLink("Keep Zipper Lock running", "Stop the phone from closing the app to save battery.") {
+                            openKeepRunningSettings(context)
+                        }
+                        SettingsLink("Privacy policy", "What the app stores and why.") {
+                            showSettings = false; showPrivacy = true
+                        }
+                        SettingsLink("Contact support", "Email us. Phone and app details are added for you.") {
+                            emailSupport(context)
+                        }
                     }
                 },
                 confirmButton = { TextButton({ showSettings = false }) { Text("Done") } },
@@ -573,6 +625,19 @@ fun ZipperScreen(
                         Text(if (premium) "Account · Premium" else "Account & Premium")
                     }
                 },
+            )
+        }
+
+        if (showPrivacy) {
+            AlertDialog(
+                onDismissRequest = { showPrivacy = false },
+                title = { Text("Privacy policy") },
+                text = {
+                    Text(PRIVACY_POLICY, fontSize = 13.sp,
+                        modifier = Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()))
+                },
+                confirmButton = { TextButton({ showPrivacy = false }) { Text("OK") } },
+                dismissButton = { TextButton({ emailSupport(context, "Privacy request") }) { Text("Email us") } },
             )
         }
 
@@ -754,4 +819,77 @@ private fun DrawScope.drawHalves(img: ImageBitmap, cx: Float, h: Float, pullY: F
 /** Small indirection keeps elapsed-realtime access testable and works on every supported API. */
 private object SystemClockCompat {
     fun elapsedRealtime(): Long = android.os.SystemClock.elapsedRealtime()
+}
+
+/** Support inbox shown in the app. Change it here if you use a different address. */
+const val SUPPORT_EMAIL = "makulafabre@gmail.com"
+
+val PRIVACY_POLICY = """
+Zipper Lock Screen respects your privacy.
+
+On your phone only
+- Your chosen skin, lock settings and unlock timers are saved on this phone.
+- Photos and videos you pick for your own skins are copied into the app's private storage on this phone. They are never uploaded.
+
+Account (optional)
+- If you sign in with Google or email, we store your email address, display name and avatar so your account and Premium work on your devices.
+
+Ads
+- Google AdMob and Unity Ads show ads and may use your advertising ID and basic device information to show and measure ads. You can reset or limit your advertising ID in your phone's Google settings.
+
+Payments
+- Premium is billed by Google Play. We never see your card details.
+
+Permissions
+- "Display over other apps" and the lock notification let the zipper appear when you press the power button. The app does not read your messages, contacts or files.
+
+We do not sell your personal information.
+
+Delete your data
+- Uninstalling the app removes everything saved on your phone. To delete your account, email us from the address you signed in with.
+
+Contact: $SUPPORT_EMAIL
+""".trimIndent()
+
+@Composable
+private fun SettingsLink(title: String, description: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, fontWeight = FontWeight.SemiBold)
+            Text(description, fontSize = 12.sp)
+        }
+        Text("›", fontSize = 22.sp)
+    }
+}
+
+/** Opens an email to support with the app version, phone model and Android version already filled in. */
+internal fun emailSupport(context: Context, subject: String = "Zipper Lock help") {
+    val version = try {
+        context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "?"
+    } catch (_: Exception) { "?" }
+    val body = "\n\n\n---\nApp version: $version\nPhone: ${Build.MANUFACTURER} ${Build.MODEL}\nAndroid: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})"
+    val intent = android.content.Intent(android.content.Intent.ACTION_SENDTO,
+        android.net.Uri.parse("mailto:$SUPPORT_EMAIL?subject=" + android.net.Uri.encode(subject) + "&body=" + android.net.Uri.encode(body)))
+        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+    try { context.startActivity(intent) }
+    catch (_: Exception) { Toast.makeText(context, "No email app found. Write to $SUPPORT_EMAIL", Toast.LENGTH_LONG).show() }
+}
+
+/** Battery settings where the user can let Zipper Lock run without being closed. Needs no extra permission. */
+internal fun openKeepRunningSettings(context: Context) {
+    val candidates = listOf(
+        android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
+        android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:${context.packageName}")),
+    )
+    for (intent in candidates) {
+        try {
+            context.startActivity(intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+            Toast.makeText(context, "Find Zipper Lock and choose \"Don't optimize\" or \"Unrestricted\".", Toast.LENGTH_LONG).show()
+            return
+        } catch (_: Exception) { }
+    }
+    Toast.makeText(context, "Open Settings > Battery and allow Zipper Lock to run in the background.", Toast.LENGTH_LONG).show()
 }
