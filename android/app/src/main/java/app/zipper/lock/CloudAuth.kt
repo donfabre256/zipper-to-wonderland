@@ -34,12 +34,7 @@ private data class CloudResponse(val code: Int, val body: String)
 /** Native Cloud Auth client. Refresh tokens live only in Android's encrypted preferences. */
 class CloudAuth(context: Context) {
     private val app = context.applicationContext
-    private val masterKey = MasterKey.Builder(app).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
-    private val prefs = EncryptedSharedPreferences.create(
-        app, "cloud_auth", masterKey,
-        EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-        EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
-    )
+    private val prefs: android.content.SharedPreferences = openSecurePrefs(app)
     private val http = OkHttpClient.Builder().connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS).build()
 
@@ -319,5 +314,29 @@ class CloudAuth(context: Context) {
         if (token != null) runCatching { cloudRequest("/auth/v1/logout", "POST", accessToken = token) }
         clearSession()
         notice.value = "Signed out."
+    }
+}
+
+/**
+ * Encrypted storage can fail on the very first launch on some phones (Android keystore not ready,
+ * or an old key left over from a previous install). That used to crash the app on first open.
+ * Now: reset the storage and try again, and as a last resort use private app storage.
+ */
+private fun openSecurePrefs(app: Context): android.content.SharedPreferences {
+    fun open(): android.content.SharedPreferences = EncryptedSharedPreferences.create(
+        app, "cloud_auth",
+        MasterKey.Builder(app).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build(),
+        EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+        EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
+    )
+    return try {
+        open()
+    } catch (first: Throwable) {
+        android.util.Log.e("ZipperAuth", "Secure storage failed, resetting it", first)
+        try { app.deleteSharedPreferences("cloud_auth") } catch (_: Throwable) { }
+        try { open() } catch (second: Throwable) {
+            android.util.Log.e("ZipperAuth", "Secure storage unavailable, using app storage", second)
+            app.getSharedPreferences("cloud_auth_fallback", Context.MODE_PRIVATE)
+        }
     }
 }
