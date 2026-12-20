@@ -10,12 +10,16 @@ import android.os.Bundle
 import android.provider.Settings
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.addCallback
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
@@ -36,24 +40,37 @@ class MainActivity : ComponentActivity() {
     private lateinit var auth: CloudAuth
     private lateinit var billing: PlayBilling
     private val showAccount = mutableStateOf(false)
+    private val crashReport = mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        CrashLog.install(this)
+        crashReport.value = CrashLog.pending(this)
+        // Ads start loading first, so they are ready the moment the Skin Pack opens.
+        initAdMob(this)
         lockMode.value = LockSettings.mode(this)
         if (intent?.action == LockScreenService.ACTION_LOCK_NOW) LockScreenService.releaseUntilNextScreenOff(this)
         showOverLockScreen()
         applyLockWindowMode()
         goFullScreen()
 
-        val serviceIntent = Intent(this, LockScreenService::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent) else startService(serviceIntent)
+        // Never let a phone that refuses the background service crash the app on first open.
+        try {
+            val serviceIntent = Intent(this, LockScreenService::class.java)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent) else startService(serviceIntent)
+        } catch (e: Exception) { android.util.Log.e("ZipperLock", "Lock service did not start", e) }
+
+        // Phone Back button / gesture. Open panels in ZipperScreen handle Back first.
+        onBackPressedDispatcher.addCallback(this) { backToPhone() }
 
         if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 1)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
-            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+            try {
+                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+            } catch (_: Exception) {
+                try { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)) } catch (_: Exception) { }
+            }
         }
-
-        initAdMob(this)
 
         auth = CloudAuth(this)
         billing = PlayBilling(this, auth)
@@ -84,6 +101,22 @@ class MainActivity : ComponentActivity() {
                     )
                     // Ads live only inside the Skin Pack (banner at the top, native ads between skin rows).
                     if (showAccount.value) AccountScreen(auth, billing) { showAccount.value = false }
+                    crashReport.value?.let { report ->
+                        AlertDialog(
+                            onDismissRequest = { CrashLog.clear(this@MainActivity); crashReport.value = null },
+                            title = { Text("Zipper Lock closed unexpectedly") },
+                            text = { Text("Send the error report so it can be fixed? It contains only the error and your phone model.") },
+                            confirmButton = {
+                                TextButton({
+                                    CrashLog.clear(this@MainActivity); crashReport.value = null
+                                    try { startActivity(CrashLog.emailIntent(report)) } catch (_: Exception) { }
+                                }) { Text("Send report") }
+                            },
+                            dismissButton = {
+                                TextButton({ CrashLog.clear(this@MainActivity); crashReport.value = null }) { Text("Not now") }
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -293,10 +326,8 @@ class MainActivity : ComponentActivity() {
         if (hasFocus) goFullScreen()
     }
 
-    @Deprecated("Back is an emergency exit to the phone's own lock or home screen")
-    @SuppressLint("MissingSuperCall") // Intentionally keep the warm task in the background instead of finishing it.
-    override fun onBackPressed() {
-        // Safety exit: the phone's own lock (PIN/pattern) still protects the device.
+    /** Back with nothing open: safety exit, the phone's own lock (PIN/pattern) still protects the device. */
+    private fun backToPhone() {
         openingPhone = false
         verifiedForCycle = false
         LockScreenService.releaseUntilNextScreenOff(this)
