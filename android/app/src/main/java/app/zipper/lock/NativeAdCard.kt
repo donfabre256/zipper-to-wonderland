@@ -15,50 +15,27 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
-import com.google.android.gms.ads.AdListener
-import com.google.android.gms.ads.AdLoader
-import com.google.android.gms.ads.AdRequest
-import com.google.android.gms.ads.LoadAdError
-import com.google.android.gms.ads.nativead.NativeAd
 import com.google.android.gms.ads.nativead.NativeAdView
 
 const val ADMOB_PRODUCTION_NATIVE_UNIT_ID = "ca-app-pub-1017076635200974/7136822122"
-private const val ADMOB_TEST_NATIVE_UNIT_ID = "ca-app-pub-3940256099942544/2247696110"
+internal const val ADMOB_TEST_NATIVE_UNIT_ID = "ca-app-pub-3940256099942544/2247696110"
 
-/** Live AdMob native ad rendered with SDK-owned views. Shows nothing until an ad loads. */
+/**
+ * AdMob native ad rendered with SDK-owned views. The ad comes from [AdCache], which loads ads
+ * when the app opens, so it appears immediately. Shows nothing until an ad is ready.
+ */
 @Composable
 fun NativeAdCard(modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val adUnitId = if (ADMOB_TEST_MODE) ADMOB_TEST_NATIVE_UNIT_ID else ADMOB_PRODUCTION_NATIVE_UNIT_ID
-    var ad by remember { mutableStateOf<NativeAd?>(null) }
-    var failure by remember { mutableStateOf<String?>(null) }
-    var attempt by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) { AdCache.start(context) }
+    // Each ad slot keeps its own ad, so scrolling away and back doesn't reload it.
+    val slot = currentCompositeKeyHash
+    val version = AdCache.nativeVersion.intValue
+    val current = remember(slot, version) { AdCache.nativeFor(slot) }
 
-    // Retry after a no-fill: new AdMob apps often fill slowly at first.
-    LaunchedEffect(failure) {
-        if (failure != null && attempt < 5) { kotlinx.coroutines.delay(30_000L); attempt += 1 }
-    }
-
-    DisposableEffect(attempt) {
-        var disposed = false
-        AdLoader.Builder(context, adUnitId)
-            .forNativeAd { loaded -> if (disposed) loaded.destroy() else { ad?.destroy(); ad = loaded; failure = null } }
-            .withAdListener(object : AdListener() {
-                override fun onAdFailedToLoad(error: LoadAdError) {
-                    android.util.Log.e("ZipperAdMob", "Native ad failed: ${error.code} ${error.message}")
-                    failure = "AdMob ad not loaded (code ${error.code}: ${error.message})"
-                }
-            })
-            .build()
-            .loadAd(AdRequest.Builder().build())
-        onDispose { disposed = true }
-    }
-    DisposableEffect(Unit) { onDispose { ad?.destroy(); ad = null } }
-
-    val current = ad
     if (current == null) {
         // Debug APKs show why the ad is missing so it can be fixed; release builds show nothing.
-        val reason = failure
+        val reason = AdCache.lastNativeError.value
         if (BuildConfig.DEBUG && reason != null) Text(reason, fontSize = 10.sp, color = androidx.compose.ui.graphics.Color.White,
             modifier = modifier.background(androidx.compose.ui.graphics.Color(0x99000000)).padding(4.dp))
         return
