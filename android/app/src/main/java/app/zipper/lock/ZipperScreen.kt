@@ -16,6 +16,7 @@ import android.os.Vibrator
 import android.text.format.DateFormat
 import android.widget.ImageView
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
@@ -138,6 +139,17 @@ fun ZipperScreen(
     var loadingRewardedAd by remember { mutableStateOf(false) }
     var pendingUnlock by remember { mutableStateOf<PhotoSkin?>(null) }
     var accessTick by remember { mutableIntStateOf(0) }
+    // Phone Back button / back gesture: close whatever is open, one step at a time.
+    // With nothing open, Back falls through to MainActivity (sends the lock to the background).
+    BackHandler(enabled = pendingUnlock != null || showPrivacy || showWallpaper || showSettings || showPack) {
+        when {
+            pendingUnlock != null -> pendingUnlock = null
+            showPrivacy -> showPrivacy = false
+            showWallpaper -> showWallpaper = false
+            showSettings -> showSettings = false
+            else -> showPack = false
+        }
+    }
     var lastTooth by remember { mutableIntStateOf(0) }
     var lastHapticAt by remember { mutableLongStateOf(0L) }
 
