@@ -12,8 +12,20 @@ android {
         applicationId 'app.zipper.lock'
         minSdk 24
         targetSdk 35
-        versionCode 1
-        versionName '1.0'
+        // Every GitHub build gets a higher number, so Android treats it as an update.
+        versionCode((System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger())
+        versionName "1.0.${System.getenv('GITHUB_RUN_NUMBER') ?: '0'}"
+    }
+
+    // Same signing key on every build, so a new APK installs over the old one
+    // instead of showing "App not installed". The key is kept by the GitHub workflow.
+    signingConfigs {
+        debug {
+            storeFile file("${System.getProperty('user.home')}/.android/debug.keystore")
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
     }
 
     buildFeatures {
