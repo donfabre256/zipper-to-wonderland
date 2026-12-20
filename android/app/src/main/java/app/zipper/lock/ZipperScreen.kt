@@ -133,6 +133,7 @@ fun ZipperScreen(
     var showWallpaper by remember { mutableStateOf(false) }
     var showPrivacy by remember { mutableStateOf(false) }
     var settingWallpaper by remember { mutableStateOf(false) }
+    var usage by remember { mutableStateOf(SkinUsage.get(context)) }
     var verified by remember { mutableStateOf(false) }
     var loadingRewardedAd by remember { mutableStateOf(false) }
     var pendingUnlock by remember { mutableStateOf<PhotoSkin?>(null) }
@@ -142,9 +143,12 @@ fun ZipperScreen(
 
     fun chooseSkin(selected: PhotoSkin) {
         if (access.isUnlocked(skinAccessIndex(selected), selected.id)) {
+            val changed = skin.id != selected.id
             skin = selected
             access.selected = selected.id
             showPack = false
+            // In "Wallpaper only" or "Both", offer to put the new skin on the phone wallpaper too.
+            if (changed && usage.usesWallpaper) showWallpaper = true
         } else pendingUnlock = selected
     }
 
@@ -431,12 +435,25 @@ fun ZipperScreen(
                     Text("Skin Pack", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                     Text(if (premium) "Premium · every skin unlocked" else "First skin free · watch an ad to unlock others for 24 hours", color = Color.White.copy(0.6f), fontSize = 12.sp)
                     Spacer(Modifier.height(8.dp))
-                    Text(
-                        "🖼 Use \"${skin.name}\" as phone wallpaper",
-                        color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.background(Color(0xFF2A3FD1), RoundedCornerShape(20.dp))
-                            .clickable { showWallpaper = true }.padding(horizontal = 14.dp, vertical = 8.dp)
-                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            "Use on: ${usage.title} ›",
+                            color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.background(Color(0xFF2A2A38), RoundedCornerShape(20.dp))
+                                .clickable { showPack = false; showSettings = true }.padding(horizontal = 14.dp, vertical = 8.dp)
+                        )
+                        if (usage.usesWallpaper) Text(
+                            "🖼 Set as wallpaper",
+                            color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.background(Color(0xFF2A3FD1), RoundedCornerShape(20.dp))
+                                .clickable { showWallpaper = true }.padding(horizontal = 14.dp, vertical = 8.dp)
+                        )
+                    }
+                    // Banner gets its own row under the buttons, so it never covers text or skins.
+                    if (!premium) {
+                        Spacer(Modifier.height(8.dp))
+                        BannerAdSlot()
+                    }
                     Spacer(Modifier.height(10.dp))
                     key(accessTick) {
                         LazyVerticalGrid(
@@ -454,7 +471,16 @@ fun ZipperScreen(
                             }
                             (if (videoSection) VIDEO_SKINS else PHOTO_SKINS).forEachIndexed { position, itemSkin ->
                                 val index = skinAccessIndex(itemSkin)
-                                if (!premium && position > 0 && position % 4 == 0) item(span = { GridItemSpan(maxLineSpan) }) { NativeAdCard() }
+                                // One native ad after every 2 full rows (6 skins), so rows are never split.
+                                if (!premium && position > 0 && position % 6 == 0) item(
+                                    key = "ad-${if (videoSection) "v" else "p"}-$position",
+                                    span = { GridItemSpan(maxLineSpan) },
+                                ) {
+                                    NativeAdCard(
+                                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                                            .border(1.dp, Color.White.copy(0.2f), RoundedCornerShape(14.dp))
+                                    )
+                                }
                                 item(key = itemSkin.id) {
                                     val unlocked = access.isUnlocked(index, itemSkin.id)
                                     Box(
@@ -588,8 +614,30 @@ fun ZipperScreen(
                             }
                             Switch(checked = hideText, onCheckedChange = { hideText = it; access.hideText = it })
                         }
-                        Text("Choose what happens when you use the power button and unzip.")
-                        LockMode.values().forEach { option ->
+                        // Where the skin is used: zipper only, wallpaper only, or both.
+                        Text("Use my skin on", fontWeight = FontWeight.Bold)
+                        SkinUsage.values().forEach { option ->
+                            fun pick() {
+                                if (usage == option) return
+                                usage = option
+                                SkinUsage.set(context, option)
+                                if (option.usesWallpaper) { showSettings = false; showWallpaper = true }
+                                if (!option.usesZipper) Toast.makeText(context, "Zipper lock is off. Pick \"Zipper only\" or \"Both\" to turn it back on.", Toast.LENGTH_LONG).show()
+                            }
+                            Row(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                    .clickable { pick() }.padding(vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                RadioButton(selected = usage == option, onClick = { pick() })
+                                Column {
+                                    Text(option.title, fontWeight = FontWeight.SemiBold)
+                                    Text(option.description, fontSize = 12.sp)
+                                }
+                            }
+                        }
+                        if (usage.usesZipper) Text("Choose what happens when you use the power button and unzip.", fontWeight = FontWeight.Bold)
+                        if (usage.usesZipper) LockMode.values().forEach { option ->
                             val (title, description) = when (option) {
                                 LockMode.WAKE_TO_ZIPPER -> "Wake to zipper" to
                                     "Power off as usual. Power on shows the zipper; pull down, then confirm your phone lock."
@@ -682,6 +730,7 @@ fun ZipperScreen(
                             access.selected = selected.id
                             accessTick++
                             showPack = false
+                            if (usage.usesWallpaper) showWallpaper = true
                             Toast.makeText(context, "${selected.name} unlocked for 24 hours", Toast.LENGTH_SHORT).show()
                         }, onFail = { Toast.makeText(context, it, Toast.LENGTH_LONG).show() })
                     }) { Text("Watch Ad") }
