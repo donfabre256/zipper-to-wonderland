@@ -82,9 +82,7 @@ class MainActivity : ComponentActivity() {
                             applyLockWindowMode()
                         },
                     )
-                    if (!billing.active.value) NativeAdCard(
-                        modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding()
-                    )
+                    // Ads live only inside the Skin Pack (banner at the top, native ads between skin rows).
                     if (showAccount.value) AccountScreen(auth, billing) { showAccount.value = false }
                 }
             }
