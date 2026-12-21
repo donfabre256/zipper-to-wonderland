@@ -38,13 +38,17 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
@@ -580,47 +584,65 @@ fun ZipperScreen(
         }
 
         if (showSettings) {
+            // Neon gamer settings: black panel, glowing blue and red rows.
             AlertDialog(
                 onDismissRequest = { showSettings = false },
-                title = { Text("Lock settings") },
+                modifier = Modifier.neonGlow(NeonBlue, 28.dp),
+                containerColor = NeonPanel,
+                titleContentColor = NeonBlue,
+                textContentColor = NeonText,
+                shape = RoundedCornerShape(28.dp),
+                title = { Text("SETTINGS", fontWeight = FontWeight.ExtraBold, letterSpacing = 3.sp, color = NeonBlue) },
                 text = {
                     Column(
-                        Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())
+                            .padding(horizontal = 6.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         // The chosen skin, photo, video or your own, is saved on the phone and comes
                         // back after the app closes, the phone restarts or the power button is pressed.
                         Row(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                                .clickable { showSettings = false; showPack = true }.padding(vertical = 4.dp),
+                            Modifier.fillMaxWidth().neonCard(NeonBlue)
+                                .clickable { showSettings = false; showPack = true }.padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Box(Modifier.size(44.dp, 72.dp).clip(RoundedCornerShape(8.dp))) {
+                            Box(Modifier.size(44.dp, 72.dp).clip(RoundedCornerShape(8.dp)).border(1.dp, NeonBlue, RoundedCornerShape(8.dp))) {
                                 AsyncImage(
                                     skinModel(context, skin.preview), skin.name,
                                     Modifier.fillMaxSize(), contentScale = ContentScale.Crop
                                 )
                             }
                             Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                                Text("My lock screen skin", fontWeight = FontWeight.SemiBold)
-                                Text(skin.name, fontSize = 13.sp)
-                                Text("Saved. Stays on even if the app closes or the phone restarts.", fontSize = 11.sp)
+                                Text("My lock screen skin", fontWeight = FontWeight.SemiBold, color = NeonText)
+                                Text(skin.name, fontSize = 13.sp, color = NeonBlue)
+                                Text("Saved. Stays on even if the app closes or the phone restarts.", fontSize = 11.sp, color = NeonSub)
                             }
-                            Text("Change", fontWeight = FontWeight.SemiBold)
+                            Text("Change", fontWeight = FontWeight.Bold, color = NeonBlue)
                         }
                         Row(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                                .clickable { hideText = !hideText; access.hideText = hideText }.padding(vertical = 4.dp),
+                            Modifier.fillMaxWidth().neonCard(NeonRed)
+                                .clickable { hideText = !hideText; access.hideText = hideText }.padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Column(Modifier.weight(1f)) {
-                                Text("Hide clock and text", fontWeight = FontWeight.SemiBold)
-                                Text("Show only the skin and the zipper.", fontSize = 12.sp)
+                            NeonDot(NeonRed)
+                            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                Text("Hide clock and text", fontWeight = FontWeight.SemiBold, color = NeonText)
+                                Text("Show only the skin and the zipper.", fontSize = 12.sp, color = NeonSub)
                             }
-                            Switch(checked = hideText, onCheckedChange = { hideText = it; access.hideText = it })
+                            Switch(
+                                checked = hideText, onCheckedChange = { hideText = it; access.hideText = it },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = NeonBlue, checkedTrackColor = NeonBlue.copy(alpha = 0.35f),
+                                    checkedBorderColor = NeonBlue, uncheckedThumbColor = NeonSub,
+                                    uncheckedTrackColor = NeonPanel, uncheckedBorderColor = NeonSub,
+                                ),
+                            )
                         }
-                        if (usage.usesZipper) Text("Choose what happens when you use the power button and unzip.", fontWeight = FontWeight.Bold)
-                        if (usage.usesZipper) LockMode.values().forEach { option ->
+                        if (usage.usesZipper) Text(
+                            "POWER BUTTON & UNZIP", fontWeight = FontWeight.Bold, fontSize = 12.sp,
+                            letterSpacing = 2.sp, color = NeonRed, modifier = Modifier.padding(top = 4.dp),
+                        )
+                        if (usage.usesZipper) LockMode.values().forEachIndexed { i, option ->
                             val (title, description) = when (option) {
                                 LockMode.WAKE_TO_ZIPPER -> "Wake to zipper" to
                                     "Power off as usual. Power on shows the zipper; pull down, then confirm your phone lock."
@@ -629,33 +651,39 @@ fun ZipperScreen(
                                 LockMode.ALWAYS_ON -> "Always-on zipper" to
                                     "The zipper appears as soon as the screen goes off and stays visible. Uses more battery."
                             }
+                            val glow = if (i % 2 == 0) NeonBlue else NeonRed
                             Row(
-                                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                                    .clickable { onModeChange(option) }.padding(vertical = 6.dp),
+                                Modifier.fillMaxWidth().neonCard(glow, strong = mode == option)
+                                    .clickable { onModeChange(option) }.padding(horizontal = 6.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                RadioButton(selected = mode == option, onClick = { onModeChange(option) })
+                                RadioButton(
+                                    selected = mode == option, onClick = { onModeChange(option) },
+                                    colors = RadioButtonDefaults.colors(selectedColor = glow, unselectedColor = NeonSub),
+                                )
                                 Column {
-                                    Text(title, fontWeight = FontWeight.SemiBold)
-                                    Text(description, fontSize = 12.sp)
+                                    Text(title, fontWeight = FontWeight.SemiBold, color = NeonText)
+                                    Text(description, fontSize = 12.sp, color = NeonSub)
                                 }
                             }
                         }
-                        SettingsLink("Keep Zipper Lock running", "Stop the phone from closing the app to save battery.") {
+                        SettingsLink("Keep Zipper Lock running", "Stop the phone from closing the app to save battery.", NeonBlue) {
                             openKeepRunningSettings(context)
                         }
-                        SettingsLink("Privacy policy", "What the app stores and why.") {
+                        SettingsLink("Privacy policy", "What the app stores and why.", NeonRed) {
                             showSettings = false; showPrivacy = true
                         }
-                        SettingsLink("Contact support", "Email us. Phone and app details are added for you.") {
+                        SettingsLink("Contact support", "Email us. Phone and app details are added for you.", NeonBlue) {
                             emailSupport(context)
                         }
                     }
                 },
-                confirmButton = { TextButton({ showSettings = false }) { Text("Done") } },
+                confirmButton = {
+                    TextButton({ showSettings = false }) { Text("DONE", color = NeonBlue, fontWeight = FontWeight.Bold) }
+                },
                 dismissButton = {
                     TextButton({ showSettings = false; onOpenAccount() }) {
-                        Text(if (premium) "Account · Premium" else "Account & Premium")
+                        Text(if (premium) "Account · Premium" else "Account & Premium", color = NeonRed, fontWeight = FontWeight.Bold)
                     }
                 },
             )
@@ -934,17 +962,54 @@ Delete your data
 Contact: $SUPPORT_EMAIL
 """.trimIndent()
 
+// Neon gamer settings colours.
+private val NeonBlue = Color(0xFF00D4FF)
+private val NeonRed = Color(0xFFFF2D55)
+private val NeonPanel = Color(0xFF07070F)
+private val NeonCardFill = Color(0xFF0E0E1C)
+private val NeonText = Color(0xFFF0F5FF)
+private val NeonSub = Color(0xFF8CA6CC)
+
+/** Soft outer glow drawn as fading strokes. Works on every Android version (no blur needed). */
+private fun Modifier.neonGlow(color: Color, radius: androidx.compose.ui.unit.Dp, strength: Float = 1f) = drawBehind {
+    val r = radius.toPx()
+    for (i in 1..4) {
+        val grow = i * 2.5.dp.toPx()
+        drawRoundRect(
+            color = color.copy(alpha = 0.16f * strength / i),
+            topLeft = Offset(-grow, -grow),
+            size = Size(size.width + grow * 2, size.height + grow * 2),
+            cornerRadius = CornerRadius(r + grow, r + grow),
+            style = Stroke(width = 2.5.dp.toPx()),
+        )
+    }
+}
+
+/** Dark card with a glowing neon edge. */
+private fun Modifier.neonCard(color: Color, strong: Boolean = true): Modifier {
+    val shape = RoundedCornerShape(16.dp)
+    return this.neonGlow(color, 16.dp, if (strong) 1f else 0.4f)
+        .clip(shape).background(NeonCardFill, shape)
+        .border(if (strong) 2.dp else 1.dp, if (strong) color else color.copy(alpha = 0.5f), shape)
+}
+
 @Composable
-private fun SettingsLink(title: String, description: String, onClick: () -> Unit) {
+private fun NeonDot(color: Color) {
+    Box(Modifier.size(26.dp).neonGlow(color, 13.dp).border(2.dp, color, RoundedCornerShape(13.dp)))
+}
+
+@Composable
+private fun SettingsLink(title: String, description: String, glow: Color = NeonBlue, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 6.dp),
+        Modifier.fillMaxWidth().neonCard(glow).clickable(onClick = onClick).padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(title, fontWeight = FontWeight.SemiBold)
-            Text(description, fontSize = 12.sp)
+        NeonDot(glow)
+        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+            Text(title, fontWeight = FontWeight.SemiBold, color = NeonText)
+            Text(description, fontSize = 12.sp, color = NeonSub)
         }
-        Text("›", fontSize = 22.sp)
+        Text("›", fontSize = 22.sp, color = glow)
     }
 }
 
