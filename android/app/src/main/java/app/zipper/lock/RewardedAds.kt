@@ -10,7 +10,7 @@ import com.google.android.gms.ads.LoadAdError
 import com.google.android.gms.ads.rewarded.RewardedAd
 import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback
 
-const val ADMOB_TEST_MODE = true
+const val ADMOB_TEST_MODE = false // false = your real ad units. Never click your own ads.
 const val ADMOB_PRODUCTION_REWARDED_AD_UNIT_ID = "ca-app-pub-1017076635200974/8277185387"
 internal const val ADMOB_TEST_REWARDED_AD_UNIT_ID = "ca-app-pub-3940256099942544/5224354917"
 private const val ADMOB_ADS_TAG = "ZipperAdMobAds"
