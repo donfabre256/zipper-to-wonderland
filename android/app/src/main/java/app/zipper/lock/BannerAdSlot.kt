@@ -13,10 +13,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 
 /**
- * Paste your AdMob BANNER ad unit ID here (AdMob → Apps → Ad units → Add ad unit → Banner).
- * While it is empty, release builds show a small native ad in this slot instead.
+ * Your AdMob BANNER ad unit (Skin Pack banner). Used when ADMOB_TEST_MODE in RewardedAds.kt is false.
+ * If this is ever left empty, the slot shows a small native ad instead.
  */
-const val ADMOB_PRODUCTION_BANNER_UNIT_ID = ""
+const val ADMOB_PRODUCTION_BANNER_UNIT_ID = "ca-app-pub-1017076635200974/6098109566"
 internal const val ADMOB_TEST_BANNER_UNIT_ID = "ca-app-pub-3940256099942544/9214589741"
 
 /**
