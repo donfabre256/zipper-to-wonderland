@@ -511,7 +511,7 @@ fun ZipperScreen(
                                             index < FREE_SKIN_COUNT -> "Free"
                                             premium -> "Premium"
                                             unlocked -> "${access.remainingMs(itemSkin.id) / 3_600_000}h left"
-                                            else -> "🔒 Watch Ad"
+                                            else -> (access.adsNeeded(itemSkin.id) - access.adsWatched(itemSkin.id)).let { if (it > 1) "🔒 Watch $it Ads" else "🔒 Watch Ad" }
                                         }
                                         Text(
                                             "${itemSkin.name}\n$label", color = Color.White, fontSize = 10.sp,
@@ -732,7 +732,7 @@ fun ZipperScreen(
                 text = {
                     val left = access.adsNeeded(selected.id) - access.adsWatched(selected.id)
                     Text(if (access.adsNeeded(selected.id) > 1)
-                        "Gallery skins need ${access.adsNeeded(selected.id)} ads. $left left to unlock for 24 hours. Premium removes ads."
+                        "This skin needs ${access.adsNeeded(selected.id)} ads. $left left to unlock for 24 hours. Premium removes ads."
                     else "Watch an ad to unlock this skin for 24 hours. Premium unlocks every skin with no ads.")
                 },
                 confirmButton = {
