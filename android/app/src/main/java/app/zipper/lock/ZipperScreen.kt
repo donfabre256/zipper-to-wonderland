@@ -139,10 +139,13 @@ fun ZipperScreen(
     var loadingRewardedAd by remember { mutableStateOf(false) }
     var pendingUnlock by remember { mutableStateOf<PhotoSkin?>(null) }
     var accessTick by remember { mutableIntStateOf(0) }
+    // Skin waiting for the "Use it on: zipper / wallpaper / both" choice.
+    var applyChoice by remember { mutableStateOf<PhotoSkin?>(null) }
     // Phone Back button / back gesture: close whatever is open, one step at a time.
     // With nothing open, Back falls through to MainActivity (sends the lock to the background).
-    BackHandler(enabled = pendingUnlock != null || showPrivacy || showWallpaper || showSettings || showPack) {
+    BackHandler(enabled = applyChoice != null || pendingUnlock != null || showPrivacy || showWallpaper || showSettings || showPack) {
         when {
+            applyChoice != null -> applyChoice = null
             pendingUnlock != null -> pendingUnlock = null
             showPrivacy -> showPrivacy = false
             showWallpaper -> showWallpaper = false
@@ -155,12 +158,9 @@ fun ZipperScreen(
 
     fun chooseSkin(selected: PhotoSkin) {
         if (access.isUnlocked(skinAccessIndex(selected), selected.id)) {
-            val changed = skin.id != selected.id
-            skin = selected
-            access.selected = selected.id
+            // Ask where to use it: zipper only, wallpaper only, or both.
             showPack = false
-            // In "Wallpaper only" or "Both", offer to put the new skin on the phone wallpaper too.
-            if (changed && usage.usesWallpaper) showWallpaper = true
+            applyChoice = selected
         } else pendingUnlock = selected
     }
 
@@ -448,12 +448,6 @@ fun ZipperScreen(
                     Text(if (premium) "Premium · every skin unlocked" else "First skin free · watch an ad to unlock others for 24 hours", color = Color.White.copy(0.6f), fontSize = 12.sp)
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            "Use on: ${usage.title} ›",
-                            color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.background(Color(0xFF2A2A38), RoundedCornerShape(20.dp))
-                                .clickable { showPack = false; showSettings = true }.padding(horizontal = 14.dp, vertical = 8.dp)
-                        )
                         if (usage.usesWallpaper) Text(
                             "🖼 Set as wallpaper",
                             color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
@@ -504,9 +498,8 @@ fun ZipperScreen(
                                             )
                                             .clickable {
                                                 if (unlocked) {
-                                                    skin = itemSkin
-                                                    access.selected = itemSkin.id
                                                     showPack = false
+                                                    applyChoice = itemSkin
                                                 } else pendingUnlock = itemSkin
                                             }
                                     ) {
@@ -626,28 +619,6 @@ fun ZipperScreen(
                             }
                             Switch(checked = hideText, onCheckedChange = { hideText = it; access.hideText = it })
                         }
-                        // Where the skin is used: zipper only, wallpaper only, or both.
-                        Text("Use my skin on", fontWeight = FontWeight.Bold)
-                        SkinUsage.values().forEach { option ->
-                            fun pick() {
-                                if (usage == option) return
-                                usage = option
-                                SkinUsage.set(context, option)
-                                if (option.usesWallpaper) { showSettings = false; showWallpaper = true }
-                                if (!option.usesZipper) Toast.makeText(context, "Zipper lock is off. Pick \"Zipper only\" or \"Both\" to turn it back on.", Toast.LENGTH_LONG).show()
-                            }
-                            Row(
-                                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                                    .clickable { pick() }.padding(vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                RadioButton(selected = usage == option, onClick = { pick() })
-                                Column {
-                                    Text(option.title, fontWeight = FontWeight.SemiBold)
-                                    Text(option.description, fontSize = 12.sp)
-                                }
-                            }
-                        }
                         if (usage.usesZipper) Text("Choose what happens when you use the power button and unzip.", fontWeight = FontWeight.Bold)
                         if (usage.usesZipper) LockMode.values().forEach { option ->
                             val (title, description) = when (option) {
@@ -687,6 +658,42 @@ fun ZipperScreen(
                         Text(if (premium) "Account · Premium" else "Account & Premium")
                     }
                 },
+            )
+        }
+
+        applyChoice?.let { chosen ->
+            fun apply(option: SkinUsage) {
+                applyChoice = null
+                skin = chosen
+                access.selected = chosen.id
+                usage = option
+                SkinUsage.set(context, option)
+                if (option.usesWallpaper) showWallpaper = true
+                if (!option.usesZipper) Toast.makeText(context, "Zipper lock is off. Choose a skin with \"Zipper\" to turn it back on.", Toast.LENGTH_LONG).show()
+            }
+            AlertDialog(
+                onDismissRequest = { applyChoice = null },
+                title = { Text("Use ${chosen.name} on") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(
+                            SkinUsage.ZIPPER_ONLY to "🤐  Zipper lock only",
+                            SkinUsage.WALLPAPER_ONLY to "🖼  Wallpaper only",
+                            SkinUsage.BOTH to "✨  Zipper and wallpaper",
+                        ).forEach { (option, label) ->
+                            Column(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                                    .background(if (usage == option) Color(0xFF2A3FD1) else Color(0xFF2A2A38))
+                                    .clickable { apply(option) }.padding(horizontal = 14.dp, vertical = 10.dp)
+                            ) {
+                                Text(label, color = Color.White, fontWeight = FontWeight.SemiBold)
+                                Text(option.description, color = Color.White.copy(0.7f), fontSize = 12.sp)
+                            }
+                        }
+                    }
+                },
+                confirmButton = {},
+                dismissButton = { TextButton({ applyChoice = null }) { Text("Cancel") } },
             )
         }
 
@@ -738,12 +745,10 @@ fun ZipperScreen(
                                 Toast.makeText(context, "1 more ad to unlock ${selected.name}", Toast.LENGTH_SHORT).show()
                                 return@showRewardedAd
                             }
-                            skin = selected
-                            access.selected = selected.id
                             accessTick++
                             showPack = false
-                            if (usage.usesWallpaper) showWallpaper = true
                             Toast.makeText(context, "${selected.name} unlocked for 24 hours", Toast.LENGTH_SHORT).show()
+                            applyChoice = selected
                         }, onFail = { Toast.makeText(context, it, Toast.LENGTH_LONG).show() })
                     }) { Text("Watch Ad") }
                 },
