@@ -136,6 +136,9 @@ fun ZipperScreen(
     var showPack by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var showWallpaper by remember { mutableStateOf(false) }
+    // Skin picked with "Wallpaper only": goes to the wallpaper, the zipper keeps its own skin.
+    var wallpaperSkin by remember { mutableStateOf<PhotoSkin?>(null) }
+    LaunchedEffect(showWallpaper) { if (!showWallpaper) wallpaperSkin = null }
     var showPrivacy by remember { mutableStateOf(false) }
     var settingWallpaper by remember { mutableStateOf(false) }
     var usage by remember { mutableStateOf(SkinUsage.get(context)) }
@@ -543,11 +546,12 @@ fun ZipperScreen(
         }
 
         if (showWallpaper) {
-            val isVideo = skin.video != null
+            val wpSkin = wallpaperSkin ?: skin
+            val isVideo = wpSkin.video != null
             fun applyPhoto(target: WallpaperTarget) {
                 if (settingWallpaper) return
                 settingWallpaper = true
-                val chosen = skin
+                val chosen = wpSkin
                 scope.launch {
                     val error = setPhotoWallpaper(context, chosen, target)
                     settingWallpaper = false
@@ -562,13 +566,13 @@ fun ZipperScreen(
                     Column {
                         Text(
                             if (settingWallpaper) "Setting wallpaper…"
-                            else if (isVideo) "Play \"${skin.name}\" as a moving wallpaper. Android will show a preview — tap Set wallpaper there."
-                            else "Where should \"${skin.name}\" appear?"
+                            else if (isVideo) "Play \"${wpSkin.name}\" as a moving wallpaper. Android will show a preview — tap Set wallpaper there."
+                            else "Where should \"${wpSkin.name}\" appear?"
                         )
                         if (isVideo && !settingWallpaper) {
                             TextButton({
                                 showWallpaper = false
-                                val note = if (activity != null) openVideoWallpaper(activity, skin) else "Could not open wallpaper settings."
+                                val note = if (activity != null) openVideoWallpaper(activity, wpSkin) else "Could not open wallpaper settings."
                                 if (note != null) Toast.makeText(context, note, Toast.LENGTH_LONG).show()
                             }) { Text("🎬 Set moving wallpaper") }
                             TextButton({ applyPhoto(WallpaperTarget.BOTH) }) { Text("🖼 Use a still picture instead") }
@@ -692,12 +696,17 @@ fun ZipperScreen(
         applyChoice?.let { chosen ->
             fun apply(option: SkinUsage) {
                 applyChoice = null
+                if (option == SkinUsage.WALLPAPER_ONLY) {
+                    // Wallpaper only: the zipper keeps the skin it already has.
+                    wallpaperSkin = chosen
+                    showWallpaper = true
+                    return
+                }
                 skin = chosen
                 access.selected = chosen.id
                 usage = option
                 SkinUsage.set(context, option)
-                if (option.usesWallpaper) showWallpaper = true
-                if (!option.usesZipper) Toast.makeText(context, "Zipper lock is off. Choose a skin with \"Zipper\" to turn it back on.", Toast.LENGTH_LONG).show()
+                if (option.usesWallpaper) { wallpaperSkin = chosen; showWallpaper = true }
             }
             AlertDialog(
                 onDismissRequest = { applyChoice = null },
