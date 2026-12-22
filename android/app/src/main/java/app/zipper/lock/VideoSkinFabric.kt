@@ -4,6 +4,8 @@ import android.content.Context
 import android.graphics.Matrix
 import android.graphics.SurfaceTexture
 import android.media.MediaPlayer
+import android.os.Handler
+import android.os.Looper
 import android.view.Surface
 import android.view.TextureView
 import androidx.compose.foundation.shape.GenericShape
@@ -59,7 +61,7 @@ internal fun VideoSkinFabric(
         owner.lifecycle.addObserver(observer)
         onDispose {
             owner.lifecycle.removeObserver(observer)
-            controller.release()
+            controller.destroy()
         }
     }
     SideEffect { controller.active = active; controller.syncPlayback() }
@@ -78,6 +80,7 @@ private class VideoFabricPlayer(
 ) : TextureView.SurfaceTextureListener {
     var active = false
     var foreground = false
+    private val handler = Handler(Looper.getMainLooper())
     private var prepared = false
     private var player: MediaPlayer? = null
     private var surface: Surface? = null
@@ -86,34 +89,64 @@ private class VideoFabricPlayer(
     private val playlist = source.split("\n").map { it.trim() }.filter { it.isNotEmpty() }
     private var index = 0
     private var failures = 0
+    private var retryPending = false
+    private var gaveUp = false
+    private val retryRunnable = Runnable { retryPending = false; startPlayer() }
 
     override fun onSurfaceTextureAvailable(surfaceTexture: SurfaceTexture, width: Int, height: Int) {
-        release()
-        val output = Surface(surfaceTexture)
-        surface = output
+        destroy()
+        gaveUp = false
+        failures = 0
+        surface = Surface(surfaceTexture)
+        startPlayer()
+    }
+
+    /** Builds a fresh decoder on the current surface. Used at start and to recover from a frozen video. */
+    private fun startPlayer() {
+        val output = surface ?: return
+        releasePlayer()
+        if (playlist.isEmpty()) { onError(); return }
         val media = MediaPlayer()
         player = media
         try {
             media.setSurface(output)
             media.setVolume(0f, 0f)
             media.setOnPreparedListener {
+                if (player !== it) return@setOnPreparedListener
                 prepared = true
-                failures = 0
                 crop()
                 syncPlayback()
             }
-            media.setOnCompletionListener { if (playlist.size > 1) playNext() }
+            media.setOnCompletionListener {
+                if (playlist.size > 1) playNext()
+                else try { it.seekTo(0); if (active && foreground) it.start() } catch (_: Exception) { recover() }
+            }
             media.setOnVideoSizeChangedListener { _, _, _ -> crop() }
             media.setOnInfoListener { _, what, _ ->
-                if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) onFrame(true)
+                if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) { failures = 0; onFrame(true) }
                 false
             }
-            media.setOnErrorListener { _, _, _ ->
-                if (playlist.size > 1 && ++failures < playlist.size) playNext() else { release(); onError() }
+            media.setOnErrorListener { mp, _, _ ->
+                if (player === mp) recover()
                 true
             }
             load(media)
-        } catch (_: Exception) { release(); onError() }
+        } catch (_: Exception) { recover() }
+    }
+
+    /**
+     * Before: one decoder error = video gone, photo shown for good.
+     * Now: rebuild the player and try again a few times (next clip if there are several),
+     * and only fall back to the photo if it keeps failing.
+     */
+    private fun recover() {
+        releasePlayer()
+        failures++
+        if (failures > 4) { gaveUp = true; onError(); return }
+        if (playlist.size > 1) index = (index + 1) % playlist.size
+        handler.removeCallbacks(retryRunnable)
+        retryPending = true
+        handler.postDelayed(retryRunnable, 300L * failures)
     }
 
     private fun load(media: MediaPlayer) {
@@ -138,7 +171,7 @@ private class VideoFabricPlayer(
             media.setSurface(output)
             media.setVolume(0f, 0f)
             load(media)
-        } catch (_: Exception) { release(); onError() }
+        } catch (_: Exception) { recover() }
     }
 
     fun bind(view: TextureView) {
@@ -161,24 +194,41 @@ private class VideoFabricPlayer(
     }
 
     fun syncPlayback() {
+        val playing = active && foreground
+        // Pause the video live wallpaper while the lock screen plays, so both don't fight over the decoder.
+        VideoWallpaperService.holdForLockScreen(playing && surface != null)
+        if (playing && player == null && surface != null && !retryPending && !gaveUp) {
+            failures = 0
+            startPlayer()
+            return
+        }
         val media = player ?: return
         if (!prepared) return
         try {
-            if (active && foreground) { if (!media.isPlaying) media.start() }
+            if (playing) { if (!media.isPlaying) media.start() }
             else if (media.isPlaying) media.pause()
-        } catch (_: IllegalStateException) { release(); onError() }
+        } catch (_: IllegalStateException) { recover() }
     }
 
-    fun release() {
+    private fun releasePlayer() {
         prepared = false
-        player?.release()
-        player = null
+        player?.let { media ->
+            player = null
+            try { media.release() } catch (_: Exception) { }
+        }
+    }
+
+    fun destroy() {
+        handler.removeCallbacks(retryRunnable)
+        retryPending = false
+        releasePlayer()
         surface?.release()
         surface = null
+        VideoWallpaperService.holdForLockScreen(false)
         onFrame(false)
     }
 
     override fun onSurfaceTextureSizeChanged(surfaceTexture: SurfaceTexture, width: Int, height: Int) { crop() }
-    override fun onSurfaceTextureDestroyed(surfaceTexture: SurfaceTexture): Boolean { release(); return true }
+    override fun onSurfaceTextureDestroyed(surfaceTexture: SurfaceTexture): Boolean { destroy(); return true }
     override fun onSurfaceTextureUpdated(surfaceTexture: SurfaceTexture) { }
 }
