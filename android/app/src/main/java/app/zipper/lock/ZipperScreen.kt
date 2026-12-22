@@ -143,6 +143,11 @@ fun ZipperScreen(
     val shownSwing = if (dragging) dragSwing else swing.value
     var showPack by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
+    // 3D effects: phone tilt (only while the zipper is on screen) and how far the puller is "lifted".
+    val tilt = rememberTilt(active = !showPack && !showSettings && progress.value < 1f)
+    val lift by androidx.compose.animation.core.animateFloatAsState(
+        if (dragging) 1f else 0f, spring(dampingRatio = 0.7f, stiffness = 400f)
+    )
     var showWallpaper by remember { mutableStateOf(false) }
     // Skin picked with "Wallpaper only": goes to the wallpaper, the zipper keeps its own skin.
     var wallpaperSkin by remember { mutableStateOf<PhotoSkin?>(null) }
@@ -360,60 +365,90 @@ fun ZipperScreen(
                 }
 
                 hw?.let { current ->
+                    // 3D: the zipper floats a few dp above the glass and slides against the wallpaper as you tilt.
+                    val unit = density.density
+                    val tiltNow = tilt.value
+                    val par = Offset(tiltNow.x * unit * 7f, tiltNow.y * unit * 7f)
+                    // Shadows sit on the fabric, so they move less than the raised metal.
+                    val shadowShift = Offset(-par.x * 0.6f, -par.y * 0.6f)
+
                     if (skin.video == null || !videoFrame) drawHalves(current.cover, cx, h, pullY, openAt)
-                    drawTrack(cx, h, pullY, toothW, openAt, tapeColor(skin.id))
+                    drawFabricDepth(cx, pullY, openAt, unit, tiltNow)
 
                     val tooth = current.tooth
                     val tw = toothW
                     val th = (tw * tooth.height / tooth.width).coerceIn(tw * 0.45f, tw)
                     val step = if (skin.classic) with(density) { 12.dp.toPx() } * sizeRatio.coerceAtLeast(0.6f) else th * 0.5f
-                    var y = 0f
-                    var index = 0
-                    while (y < h) {
-                        val opening = openAt(y + th / 2)
-                        val left = index % 2 == 0
-                        val x = if (left) cx - tw * 0.92f - opening else cx - tw * 0.08f + opening
-                        val angle = if (y < pullY) {
-                            atan2(openAt(y - 4f) - openAt(y + 4f), 8f) * 180f / Math.PI.toFloat() * if (left) 1f else -1f
-                        } else 0f
-                        val destination = IntSize(tw.toInt().coerceAtLeast(1), th.toInt().coerceAtLeast(1))
-                        rotate(angle, Offset(x + tw / 2, y + th / 2)) {
-                            drawImage(
-                                current.toothShadow, IntOffset.Zero,
-                                IntSize(current.toothShadow.width, current.toothShadow.height),
-                                IntOffset((x + 3f).toInt(), (y + 4f).toInt()), destination,
-                                alpha = 0.38f, filterQuality = FilterQuality.High
-                            )
-                            val drawTooth = {
-                                drawImage(
-                                    tooth, IntOffset.Zero, IntSize(tooth.width, tooth.height),
-                                    IntOffset(x.toInt(), y.toInt()), destination,
-                                    filterQuality = FilterQuality.High
-                                )
-                            }
-                            if (left) drawTooth()
-                            else scale(-1f, 1f, Offset(x + tw / 2, y + th / 2)) { drawTooth() }
+                    val destination = IntSize(tw.toInt().coerceAtLeast(1), th.toInt().coerceAtLeast(1))
+                    fun eachTooth(block: (x: Float, y: Float, angle: Float, left: Boolean) -> Unit) {
+                        var y = 0f
+                        var index = 0
+                        while (y < h) {
+                            val opening = openAt(y + th / 2)
+                            val left = index % 2 == 0
+                            val x = if (left) cx - tw * 0.92f - opening else cx - tw * 0.08f + opening
+                            val angle = if (y < pullY) {
+                                atan2(openAt(y - 4f) - openAt(y + 4f), 8f) * 180f / Math.PI.toFloat() * if (left) 1f else -1f
+                            } else 0f
+                            block(x, y, angle, left)
+                            y += step
+                            index++
                         }
-                        y += step
-                        index++
                     }
 
                     val pull = current.pull
-                    val ph = pullH
+                    val ph = pullH * (1f + lift * 0.05f)
                     val pw = ph * pull.width / pull.height
                     val pullOrigin = IntOffset((cx - pw / 2).toInt(), (pullY - ph * 0.15f).toInt())
                     val pullSize = IntSize(pw.toInt().coerceAtLeast(1), ph.toInt().coerceAtLeast(1))
-                    rotate(shownSwing, Offset(cx, pullY)) {
-                        drawImage(
-                            current.pullShadow, IntOffset.Zero,
-                            IntSize(current.pullShadow.width, current.pullShadow.height),
-                            IntOffset(pullOrigin.x + 8, pullOrigin.y + 11), pullSize,
-                            alpha = 0.45f, filterQuality = FilterQuality.High
-                        )
-                        drawImage(
-                            pull, IntOffset.Zero, IntSize(pull.width, pull.height),
-                            pullOrigin, pullSize, filterQuality = FilterQuality.High
-                        )
+
+                    translate(par.x, par.y) {
+                        drawTrack(cx, h, pullY, toothW, openAt, tapeColor(skin.id))
+                        // Pass 1: shadows, outside the shine layer so they stay dark.
+                        eachTooth { x, y, angle, _ ->
+                            rotate(angle, Offset(x + tw / 2, y + th / 2)) {
+                                drawImage(
+                                    current.toothShadow, IntOffset.Zero,
+                                    IntSize(current.toothShadow.width, current.toothShadow.height),
+                                    IntOffset((x + 3f + shadowShift.x).toInt(), (y + 4f + shadowShift.y).toInt()), destination,
+                                    alpha = 0.42f, filterQuality = FilterQuality.High
+                                )
+                            }
+                        }
+                        // The puller's shadow drops further and softens when you grab it, as if lifted toward you.
+                        rotate(shownSwing, Offset(cx, pullY)) {
+                            drawImage(
+                                current.pullShadow, IntOffset.Zero,
+                                IntSize(current.pullShadow.width, current.pullShadow.height),
+                                IntOffset(
+                                    (pullOrigin.x + 8 + lift * unit * 10f + shadowShift.x).toInt(),
+                                    (pullOrigin.y + 11 + lift * unit * 14f + shadowShift.y).toInt()
+                                ),
+                                pullSize, alpha = 0.5f - lift * 0.14f, filterQuality = FilterQuality.High
+                            )
+                        }
+                        // Pass 2: metal teeth and slider with a moving shine.
+                        withMetalShine(tiltNow) {
+                            eachTooth { x, y, angle, left ->
+                                rotate(angle, Offset(x + tw / 2, y + th / 2)) {
+                                    val drawTooth = {
+                                        drawImage(
+                                            tooth, IntOffset.Zero, IntSize(tooth.width, tooth.height),
+                                            IntOffset(x.toInt(), y.toInt()), destination,
+                                            filterQuality = FilterQuality.High
+                                        )
+                                    }
+                                    if (left) drawTooth()
+                                    else scale(-1f, 1f, Offset(x + tw / 2, y + th / 2)) { drawTooth() }
+                                }
+                            }
+                            rotate(shownSwing, Offset(cx, pullY)) {
+                                drawImage(
+                                    pull, IntOffset.Zero, IntSize(pull.width, pull.height),
+                                    pullOrigin, pullSize, filterQuality = FilterQuality.High
+                                )
+                            }
+                        }
                     }
                 } ?: drawRect(Color(0xFF111827))
             }
