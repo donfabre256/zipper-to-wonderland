@@ -76,6 +76,9 @@ import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.pow
 
+/** Keeps buttons and text off Samsung curved edges and rounded corners; wallpaper still fills them. */
+private val EDGE_SAFE = 28.dp
+
 private const val UNLOCK_THRESHOLD = 0.8f
 
 /** Bundled resource names mirror the original asset names; remote URLs remain only as fallback metadata. */
@@ -112,6 +115,11 @@ fun ZipperScreen(
     var customVideo by remember { mutableStateOf(customStore.skin(true)) }
     var importing by remember { mutableStateOf(false) }
     val density = LocalDensity.current
+    // Follows the current window, so it also reacts to foldables, split screen and rotation.
+    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    val landscape = configuration.screenWidthDp > configuration.screenHeightDp
+    val wideWindow = configuration.screenWidthDp >= 600
+    val buttonBottom = if (landscape) 28.dp else 120.dp
 
     // Always reopen on the skin the user last chose. Premium status loads a moment later,
     // so the skin is never dropped just because the subscription check hasn't finished yet.
@@ -257,10 +265,16 @@ fun ZipperScreen(
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val w = constraints.maxWidth.toFloat()
             val h = constraints.maxHeight.toFloat()
-            val top = with(density) { 46.dp.toPx() }
-            val range = (h - top - with(density) { 150.dp.toPx() }).coerceAtLeast(1f)
-            val pullH = with(density) { (if (skin.classic) 150.dp else 210.dp).toPx() }
-            val toothW = with(density) { (if (skin.classic) 22.dp else 50.dp).toPx() }
+            // Landscape (tablets, unfolded foldables, phones on their side): the zipper still runs
+            // top to bottom, but the puller and teeth shrink so a short screen still has room to drag.
+            val wide = w > h
+            val top = with(density) { (if (wide) 20.dp else 46.dp).toPx() }
+            val basePull = with(density) { (if (skin.classic) 150.dp else 210.dp).toPx() }
+            val pullH = if (wide) minOf(basePull, h * 0.26f) else basePull
+            val sizeRatio = pullH / basePull
+            val reserve = if (wide) minOf(with(density) { 150.dp.toPx() }, h * 0.22f) else with(density) { 150.dp.toPx() }
+            val range = (h - top - reserve).coerceAtLeast(1f)
+            val toothW = with(density) { (if (skin.classic) 22.dp else 50.dp).toPx() } * sizeRatio.coerceAtLeast(0.6f)
 
             skin.video?.let { source ->
                 key(source) {
@@ -352,7 +366,7 @@ fun ZipperScreen(
                     val tooth = current.tooth
                     val tw = toothW
                     val th = (tw * tooth.height / tooth.width).coerceIn(tw * 0.45f, tw)
-                    val step = if (skin.classic) with(density) { 12.dp.toPx() } else th * 0.5f
+                    val step = if (skin.classic) with(density) { 12.dp.toPx() } * sizeRatio.coerceAtLeast(0.6f) else th * 0.5f
                     var y = 0f
                     var index = 0
                     while (y < h) {
@@ -405,13 +419,22 @@ fun ZipperScreen(
             }
         }
 
-        if (!hideText) Column(Modifier.fillMaxWidth().displayCutoutPadding().padding(top = 56.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(time, fontSize = 68.sp, fontWeight = FontWeight.Bold, color = Color.White)
-            Text(date, fontSize = 15.sp, color = Color.White.copy(alpha = 0.85f))
+        // In landscape the clock moves to the left so it never sits on top of the zipper.
+        if (!hideText) {
+            if (landscape) Column(
+                Modifier.align(Alignment.TopStart).displayCutoutPadding().padding(start = EDGE_SAFE, top = 24.dp),
+                horizontalAlignment = Alignment.Start,
+            ) {
+                Text(time, fontSize = 54.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                Text(date, fontSize = 14.sp, color = Color.White.copy(alpha = 0.85f))
+            } else Column(Modifier.fillMaxWidth().displayCutoutPadding().padding(top = 56.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(time, fontSize = 68.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                Text(date, fontSize = 15.sp, color = Color.White.copy(alpha = 0.85f))
+            }
         }
         Text(
             if (hideText) "⚙" else "⚙ Settings", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.align(Alignment.TopEnd).displayCutoutPadding().padding(top = 18.dp, end = 18.dp)
+            modifier = Modifier.align(Alignment.TopEnd).displayCutoutPadding().padding(top = 18.dp, end = EDGE_SAFE)
                 .background(Color.Black.copy(0.5f), RoundedCornerShape(20.dp)).clickable { showSettings = true }
                 .padding(horizontal = 12.dp, vertical = 7.dp)
         )
@@ -424,7 +447,7 @@ fun ZipperScreen(
             }
             Text(
                 hint, color = Color.White, fontSize = 13.sp,
-                modifier = Modifier.align(Alignment.Center).offset(y = 80.dp)
+                modifier = Modifier.align(Alignment.Center).offset(y = if (landscape) 48.dp else 80.dp)
                     .background(Color.Black.copy(0.4f), RoundedCornerShape(20.dp))
                     .padding(horizontal = 16.dp, vertical = 6.dp)
             )
@@ -432,14 +455,14 @@ fun ZipperScreen(
 
         if (!hideText) Text(
             "Open phone", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.align(Alignment.BottomStart).navigationBarsPadding().displayCutoutPadding().padding(start = 18.dp, bottom = 120.dp)
+            modifier = Modifier.align(Alignment.BottomStart).navigationBarsPadding().displayCutoutPadding().padding(start = EDGE_SAFE, bottom = buttonBottom)
                 .background(Color.Black.copy(0.5f), RoundedCornerShape(20.dp)).clickable { onUnlocked() }
                 .padding(horizontal = 14.dp, vertical = 8.dp)
         )
 
         Text(
             if (hideText) "🎨" else "🎨 Skins", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().displayCutoutPadding().padding(end = 18.dp, bottom = 120.dp)
+            modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().displayCutoutPadding().padding(end = EDGE_SAFE, bottom = buttonBottom)
                 .background(Color.Black.copy(0.5f), RoundedCornerShape(20.dp)).clickable { showPack = true }
                 .padding(horizontal = 14.dp, vertical = 8.dp)
         )
@@ -447,7 +470,8 @@ fun ZipperScreen(
         if (showPack) {
             Box(Modifier.fillMaxSize().background(Color.Black.copy(0.6f)).clickable { showPack = false }) {
                 Column(
-                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.78f)
+                    Modifier.align(Alignment.BottomCenter).widthIn(max = 760.dp).fillMaxWidth()
+                        .fillMaxHeight(if (landscape) 0.94f else 0.78f)
                         .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(Color(0xFF101018))
                         .clickable(enabled = false) {}.padding(14.dp)
                 ) {
@@ -470,7 +494,8 @@ fun ZipperScreen(
                     Spacer(Modifier.height(10.dp))
                     key(accessTick) {
                         LazyVerticalGrid(
-                            GridCells.Fixed(3),
+                            // 6 columns on wide screens keeps "native ad after every 6 skins" on full rows.
+                            GridCells.Fixed(if (wideWindow) 6 else 3),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
@@ -497,7 +522,7 @@ fun ZipperScreen(
                                 item(key = itemSkin.id) {
                                     val unlocked = access.isUnlocked(index, itemSkin.id)
                                     Box(
-                                        Modifier.aspectRatio(0.62f).clip(RoundedCornerShape(14.dp))
+                                        Modifier.aspectRatio(if (landscape) 0.8f else 0.62f).clip(RoundedCornerShape(14.dp))
                                             .border(
                                                 if (itemSkin.id == skin.id) 3.dp else 1.dp,
                                                 if (itemSkin.id == skin.id) Color.White else Color.White.copy(0.2f),
@@ -712,7 +737,10 @@ fun ZipperScreen(
                 onDismissRequest = { applyChoice = null },
                 title = { Text("Use ${chosen.name} on") },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(
+                        Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         listOf(
                             SkinUsage.ZIPPER_ONLY to "🤐  Zipper lock only",
                             SkinUsage.WALLPAPER_ONLY to "🖼  Wallpaper only",
@@ -807,7 +835,8 @@ private fun CustomMediaCard(
 ) {
     val context = LocalContext.current
     Box(
-        Modifier.aspectRatio(0.62f).clip(RoundedCornerShape(14.dp))
+        Modifier.aspectRatio(androidx.compose.ui.platform.LocalConfiguration.current.let { if (it.screenWidthDp > it.screenHeightDp) 0.8f else 0.62f })
+            .clip(RoundedCornerShape(14.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .border(if (skin?.id == selectedId) 3.dp else 1.dp,
                 MaterialTheme.colorScheme.outline, RoundedCornerShape(14.dp))
