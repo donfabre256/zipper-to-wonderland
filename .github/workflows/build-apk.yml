@@ -1,5 +1,7 @@
 
 
+
+
 name: Build Android APK
 on:
   workflow_dispatch:
@@ -22,7 +24,7 @@ jobs:
         with:
           gradle-version: '8.11.1'
       - name: Install Android SDK
-        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+        run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
       - name: Verify bundled skin images
         run: test "$(find android/app/src/main/res/drawable-nodpi -name 'web_*.webp' | wc -l)" -eq 86
       # Keep ONE signing key for all builds. A new key each build makes the phone say
