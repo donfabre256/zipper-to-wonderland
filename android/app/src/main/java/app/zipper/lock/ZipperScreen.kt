@@ -529,7 +529,7 @@ fun ZipperScreen(
                     Spacer(Modifier.height(10.dp))
                     key(accessTick) {
                         LazyVerticalGrid(
-                            // 6 columns on wide screens keeps "native ad after every 6 skins" on full rows.
+                            // 6 columns on wide screens keeps "banner ad after every 6 skins" on full rows.
                             GridCells.Fixed(if (wideWindow) 6 else 3),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -544,12 +544,13 @@ fun ZipperScreen(
                             }
                             (if (videoSection) VIDEO_SKINS else PHOTO_SKINS).forEachIndexed { position, itemSkin ->
                                 val index = skinAccessIndex(itemSkin)
-                                // One native ad after every 2 full rows (6 skins), so rows are never split.
+                                // One banner ad after every 2 full rows (6 skins), so rows are never split.
                                 if (!premium && position > 0 && position % 6 == 0) item(
                                     key = "ad-${if (videoSection) "v" else "p"}-$position",
                                     span = { GridItemSpan(maxLineSpan) },
                                 ) {
-                                    NativeAdCard(
+                                    GridBannerAd(
+                                        "grid-${if (videoSection) "v" else "p"}-$position",
                                         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
                                             .border(1.dp, Color.White.copy(0.2f), RoundedCornerShape(14.dp))
                                     )
