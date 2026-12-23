@@ -49,33 +49,42 @@ private val bannerMain = Handler(Looper.getMainLooper())
 /**
  * One Unity banner for one ad spot. Every spot (top of the Skin Pack, and each spot between the
  * skins) keeps its own banner, so scrolling or reopening the pack doesn't reload it.
- * Unity is started at app launch (RewardedAds.kt), so here we only wait for it to be ready.
+ * Unity is started at app launch (RewardedAds.kt). The banner is only created after Unity has
+ * finished starting, is placed on screen in a visible 320x50 box first, and only then loaded
+ * (Unity banners can silently fail when they are loaded while not attached to the screen).
  */
 private class UnityBannerSpot(val key: String) {
     private var view: BannerView? = null
     var owner: Activity? = null
         private set
-    private var loading = false
+    private var busy = false
+    private var loadStarted = false
     private var failedAt = 0L
 
-    /** 0 = loading, 1 = loaded, 2 = failed (show AdMob). */
+    /** 0 = waiting for Unity, 3 = on screen and loading, 1 = loaded, 2 = failed (show AdMob). */
     val state = mutableIntStateOf(0)
+    /** Goes up each time a new BannerView is made, so the screen picks up the new one. */
+    val viewVersion = mutableIntStateOf(0)
 
     fun request(activity: Activity) = bannerMain.post {
         // A new screen (e.g. after a restart) needs its own banner.
         if (owner != null && owner !== activity) drop()
-        if (state.intValue == 1 && view != null) return@post
-        if (loading) return@post
+        if (view != null && (state.intValue == 1 || state.intValue == 3)) return@post
+        if (busy) return@post
         if (state.intValue == 2 && SystemClock.elapsedRealtime() - failedAt < RETRY_AFTER_FAIL_MS) return@post
         state.intValue = 0
-        loading = true
+        busy = true
         owner = activity
         waitForInit(activity, SystemClock.elapsedRealtime())
     }
 
     private fun waitForInit(activity: Activity, startedAt: Long) {
-        if (owner !== activity) { loading = false; return }
-        if (UnityAds.isInitialized) { load(activity); return }
+        if (owner !== activity) { busy = false; return }
+        if (UnityAds.isInitialized) {
+            // Small pause after start-up finishes, as Unity recommends, then create the banner.
+            bannerMain.postDelayed({ if (owner === activity) create(activity) else busy = false }, 1_000)
+            return
+        }
         if (SystemClock.elapsedRealtime() - startedAt > INIT_WAIT_MS) {
             fail("Unity not ready after ${INIT_WAIT_MS / 1000}s")
             return
@@ -83,12 +92,16 @@ private class UnityBannerSpot(val key: String) {
         bannerMain.postDelayed({ waitForInit(activity, startedAt) }, 500)
     }
 
-    private fun load(activity: Activity) {
+    private fun create(activity: Activity) {
         try {
             val banner = BannerView(activity, UNITY_BANNER_PLACEMENT, UnityBannerSize(320, 50))
             banner.setListener(object : BannerView.Listener() {
                 override fun onBannerLoaded(bannerAdView: BannerView?) {
-                    bannerMain.post { loading = false; state.intValue = 1 }
+                    bannerMain.post {
+                        Log.i(UNITY_BANNER_TAG, "Unity banner $UNITY_BANNER_PLACEMENT ($key) loaded")
+                        busy = false
+                        if (view === banner) state.intValue = 1
+                    }
                 }
 
                 override fun onBannerFailedToLoad(bannerAdView: BannerView?, errorInfo: BannerErrorInfo?) {
@@ -101,8 +114,24 @@ private class UnityBannerSpot(val key: String) {
                     }
                 }
             })
+            // Load only once the banner is really attached to the visible screen.
+            banner.addOnAttachStateChangeListener(object : android.view.View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: android.view.View) {
+                    if (loadStarted || view !== banner) return
+                    loadStarted = true
+                    v.post {
+                        try { banner.load() } catch (e: Throwable) {
+                            view = null
+                            fail(e.message ?: e.javaClass.simpleName)
+                        }
+                    }
+                }
+                override fun onViewDetachedFromWindow(v: android.view.View) {}
+            })
+            loadStarted = false
             view = banner
-            banner.load()
+            viewVersion.intValue += 1
+            state.intValue = 3 // the screen now places it; load() runs once it is attached
         } catch (e: Throwable) {
             view = null
             fail(e.message ?: e.javaClass.simpleName)
@@ -111,14 +140,15 @@ private class UnityBannerSpot(val key: String) {
 
     private fun fail(reason: String) {
         Log.e(UNITY_BANNER_TAG, "Unity banner $UNITY_BANNER_PLACEMENT ($key) failed: $reason (showing AdMob)")
-        loading = false
+        busy = false
+        loadStarted = false
         failedAt = SystemClock.elapsedRealtime()
         state.intValue = 2
     }
 
-    /** The loaded banner, taken off any old parent so it can be placed again. */
-    fun loadedView(): BannerView? {
-        val v = view?.takeIf { state.intValue == 1 } ?: return null
+    /** The banner (loading or loaded), taken off any old parent so it can be placed again. */
+    fun takeView(): BannerView? {
+        val v = view ?: return null
         (v.parent as? ViewGroup)?.removeView(v)
         return v
     }
@@ -127,7 +157,8 @@ private class UnityBannerSpot(val key: String) {
         try { view?.destroy() } catch (_: Throwable) {}
         view = null
         owner = null
-        loading = false
+        busy = false
+        loadStarted = false
         state.intValue = 0
     }
 
@@ -211,14 +242,14 @@ private fun UnityBannerOrWait(spotKey: String, modifier: Modifier): Boolean {
         spot.request(activity)
         onDispose { if (activity.isFinishing || activity.isDestroyed) UnityBanners.release(activity) }
     }
-    return when (spot.state.intValue) {
-        1 -> {
-            val view = remember(spot.state.intValue) { spot.loadedView() }
-            if (view != null) { BannerStrip(modifier, view); true } else false
-        }
-        0 -> true
-        else -> false
+    val state = spot.state.intValue
+    if (state == 1 || state == 3) {
+        // Kept on screen while it loads, so Unity sees a visible, attached banner.
+        val view = remember(spot, spot.viewVersion.intValue) { spot.takeView() }
+        if (view != null) { BannerStrip(modifier, view); return true }
+        return false
     }
+    return state == 0
 }
 
 /**
