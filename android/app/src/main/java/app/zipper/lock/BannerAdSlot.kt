@@ -46,7 +46,7 @@ private class UnityBannerSpot(val key: String) {
         private set
     private var busy = false
     private var loadStarted = false
-    private var failedAt = 0L
+    private var retryDelayMs = INITIAL_RETRY_MS
     private var loadTimeout: Runnable? = null
     private var retryTask: Runnable? = null
 
@@ -60,7 +60,6 @@ private class UnityBannerSpot(val key: String) {
         if (owner != null && owner !== activity) drop()
         if (view != null && (state.intValue == 1 || state.intValue == 3)) return@post
         if (busy) return@post
-        if (state.intValue == 2 && SystemClock.elapsedRealtime() - failedAt < RETRY_AFTER_FAIL_MS) return@post
         state.intValue = 0
         busy = true
         owner = activity
@@ -94,6 +93,7 @@ private class UnityBannerSpot(val key: String) {
                         cancelLoadTimeout()
                         Log.i(UNITY_BANNER_TAG, "Unity banner $UNITY_BANNER_PLACEMENT ($key) loaded")
                         busy = false
+                        retryDelayMs = INITIAL_RETRY_MS
                         state.intValue = 1
                     }
                 }
@@ -148,14 +148,16 @@ private class UnityBannerSpot(val key: String) {
         Log.e(UNITY_BANNER_TAG, "Unity banner $UNITY_BANNER_PLACEMENT ($key) failed: $reason")
         busy = false
         loadStarted = false
-        failedAt = SystemClock.elapsedRealtime()
         state.intValue = 2
         retryTask?.let(bannerMain::removeCallbacks)
         val activity = owner ?: return
+        val retryDelay = retryDelayMs
+        retryDelayMs = (retryDelayMs * 2).coerceAtMost(MAX_RETRY_MS)
+        Log.i(UNITY_BANNER_TAG, "Retrying Unity banner $UNITY_BANNER_PLACEMENT ($key) in ${retryDelay / 1000}s")
         retryTask = Runnable {
             retryTask = null
             if (owner === activity && !activity.isFinishing && !activity.isDestroyed) request(activity)
-        }.also { bannerMain.postDelayed(it, RETRY_AFTER_FAIL_MS + 100L) }
+        }.also { bannerMain.postDelayed(it, retryDelay) }
     }
 
     private fun cancelLoadTimeout() {
@@ -185,7 +187,8 @@ private class UnityBannerSpot(val key: String) {
     companion object {
         const val INIT_WAIT_MS = 15_000L
         const val LOAD_TIMEOUT_MS = 15_000L
-        const val RETRY_AFTER_FAIL_MS = 60_000L
+        const val INITIAL_RETRY_MS = 15_000L
+        const val MAX_RETRY_MS = 5 * 60_000L
     }
 }
 
@@ -204,18 +207,7 @@ private fun Context.findActivity(): Activity? {
     return null
 }
 
-/** Shows a 320x50 banner centred in a full-width dark strip. */
-@Composable
-private fun BannerStrip(modifier: Modifier, view: android.view.View) {
-    Box(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFF1A1A24)),
-        contentAlignment = Alignment.Center,
-    ) {
-        AndroidView(factory = { view }, modifier = Modifier.width(320.dp).height(50.dp))
-    }
-}
-
-/** Asks Unity for this spot; the slot remains empty while loading or when no ad is available. */
+/** Keeps the banner area in place while Unity loads or retries an unavailable ad. */
 @Composable
 private fun UnityBannerOrWait(spotKey: String, modifier: Modifier) {
     val context = LocalContext.current
@@ -226,10 +218,18 @@ private fun UnityBannerOrWait(spotKey: String, modifier: Modifier) {
         onDispose { if (activity.isFinishing || activity.isDestroyed) UnityBanners.release(activity) }
     }
     val state = spot.state.intValue
-    if (state == 1 || state == 3) {
-        // Kept on screen while it loads, so Unity sees a visible, attached banner.
-        val view = remember(spot, spot.viewVersion.intValue) { spot.takeView() }
-        if (view != null) BannerStrip(modifier, view)
+    val banner = if (state == 1 || state == 3) {
+        // Keep the view attached while it loads, so Unity sees a visible banner.
+        remember(spot, spot.viewVersion.intValue) { spot.takeView() }
+    } else null
+    Box(
+        modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(12.dp))
+            .background(Color(0xFF1A1A24)),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (banner != null) {
+            AndroidView(factory = { banner }, modifier = Modifier.width(320.dp).height(50.dp))
+        }
     }
 }
 
