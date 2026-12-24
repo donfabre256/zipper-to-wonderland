@@ -488,17 +488,6 @@ fun ZipperScreen(
                 } ?: drawRect(Color(0xFF111827))
             }
 
-            // Neon battery badge with the real level; fades away as soon as you start unzipping.
-            if (charging) {
-                val badgeAlpha = (1f - shownP * 4f).coerceIn(0f, 1f)
-                if (badgeAlpha > 0f) ChargingBadge(
-                    battery.level,
-                    (if (wide) Modifier.align(Alignment.CenterEnd).padding(end = 20.dp).fillMaxWidth(0.38f)
-                    else Modifier.align(Alignment.Center).widthIn(max = 460.dp).fillMaxWidth(0.9f))
-                        .aspectRatio(BADGE_RATIO)
-                        .graphicsLayer { alpha = badgeAlpha },
-                )
-            }
         }
 
         // In landscape the clock moves to the left so it never sits on top of the zipper.
