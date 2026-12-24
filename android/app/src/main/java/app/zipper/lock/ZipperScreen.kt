@@ -158,13 +158,34 @@ fun ZipperScreen(
     var verified by remember { mutableStateOf(false) }
     var loadingRewardedAd by remember { mutableStateOf(false) }
     var pendingUnlock by remember { mutableStateOf<PhotoSkin?>(null) }
+    // Locked skin being tried out on the real zipper before watching the ad (nothing is saved).
+    var testSkin by remember { mutableStateOf<PhotoSkin?>(null) }
     var accessTick by remember { mutableIntStateOf(0) }
     // Skin waiting for the "Use it on: zipper / wallpaper / both" choice.
     var applyChoice by remember { mutableStateOf<PhotoSkin?>(null) }
+    fun startTest(selected: PhotoSkin) {
+        pendingUnlock = null
+        showPack = false
+        testSkin = selected
+        skin = selected
+        scope.launch { progress.snapTo(0f); swing.snapTo(0f) }
+    }
+
+    /** Ends the try-out: back to the user's own skin, and offer the ad again for the tested one. */
+    fun endTest(offerUnlock: Boolean = true) {
+        val tested = testSkin ?: return
+        testSkin = null
+        skin = customStore.catalog().firstOrNull { it.id == access.selected }
+            ?.takeIf { access.isUnlocked(skinAccessIndex(it), it.id) } ?: PHOTO_SKINS.first()
+        scope.launch { progress.snapTo(0f); swing.snapTo(0f) }
+        if (offerUnlock) pendingUnlock = tested
+    }
+
     // Phone Back button / back gesture: close whatever is open, one step at a time.
     // With nothing open, Back falls through to MainActivity (sends the lock to the background).
-    BackHandler(enabled = applyChoice != null || pendingUnlock != null || showPrivacy || showWallpaper || showSettings || showPack) {
+    BackHandler(enabled = testSkin != null || applyChoice != null || pendingUnlock != null || showPrivacy || showWallpaper || showSettings || showPack) {
         when {
+            testSkin != null -> endTest()
             applyChoice != null -> applyChoice = null
             pendingUnlock != null -> pendingUnlock = null
             showPrivacy -> showPrivacy = false
@@ -212,6 +233,7 @@ fun ZipperScreen(
         showPrivacy = false
         if (!settingWallpaper) showWallpaper = false
         pendingUnlock = null
+        endTest(offerUnlock = false)
     }
 
     // Only a genuinely new lock cycle or mode change closes the zipper. Unlock handover leaves it open.
@@ -256,6 +278,7 @@ fun ZipperScreen(
     }
     val date = remember(now) { SimpleDateFormat("EEEE, MMMM d", Locale.getDefault()).format(now) }
     LaunchedEffect(now.time, resetKey, premium) {
+        if (testSkin != null) return@LaunchedEffect
         // Show the free skin only while the chosen one is really locked, but keep the choice saved
         // so it comes back as soon as Premium loads or the skin is unlocked again.
         val chosen = customStore.catalog().firstOrNull { it.id == access.selected } ?: PHOTO_SKINS.first()
@@ -299,7 +322,7 @@ fun ZipperScreen(
                 Modifier.fillMaxSize().pointerInput(range, w, top, pullH) {
                     awaitEachGesture {
                         val down = awaitFirstDown()
-                        if (mode == LockMode.VERIFY_BEFORE_UNZIP && !verified) {
+                        if (mode == LockMode.VERIFY_BEFORE_UNZIP && !verified && testSkin == null) {
                             down.consume()
                             onAuthenticate { verified = it }
                             return@awaitEachGesture
@@ -346,7 +369,10 @@ fun ZipperScreen(
                             dragging = false
                             if (releasedAt >= UNLOCK_THRESHOLD) {
                                 progress.animateTo(1f, tween(170, easing = FastOutSlowInEasing))
-                                onUnlocked()
+                                if (testSkin != null) {
+                                    kotlinx.coroutines.delay(900) // let them see it fully open
+                                    endTest()
+                                } else onUnlocked()
                             } else {
                                 progress.animateTo(0f, spring(dampingRatio = 0.6f, stiffness = 220f))
                             }
@@ -476,6 +502,7 @@ fun ZipperScreen(
 
         if (!hideText && progress.value == 0f && !dragging) {
             val hint = when {
+                testSkin != null -> "Testing — drag down to try it"
                 mode == LockMode.VERIFY_BEFORE_UNZIP && verified -> "Verified — drag down to unzip"
                 mode == LockMode.VERIFY_BEFORE_UNZIP -> "Touch zipper for fingerprint or PIN"
                 else -> "Drag down to unzip"
@@ -491,7 +518,7 @@ fun ZipperScreen(
         if (!hideText) Text(
             "Open phone", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.align(Alignment.BottomStart).navigationBarsPadding().displayCutoutPadding().padding(start = EDGE_SAFE, bottom = buttonBottom)
-                .background(Color.Black.copy(0.5f), RoundedCornerShape(20.dp)).clickable { onUnlocked() }
+                .background(Color.Black.copy(0.5f), RoundedCornerShape(20.dp)).clickable { if (testSkin != null) endTest() else onUnlocked() }
                 .padding(horizontal = 14.dp, vertical = 8.dp)
         )
 
@@ -826,6 +853,17 @@ fun ZipperScreen(
             )
         }
 
+        testSkin?.let { tested ->
+            Row(
+                Modifier.align(Alignment.TopCenter).statusBarsPadding().displayCutoutPadding().padding(top = 8.dp)
+                    .background(Color(0xCC2A3FD1), RoundedCornerShape(20.dp)).padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Testing ${tested.name}", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                TextButton({ endTest() }) { Text("Done", color = Color.White) }
+            }
+        }
+
         pendingUnlock?.let { selected ->
             AlertDialog(
                 onDismissRequest = { pendingUnlock = null },
@@ -855,6 +893,7 @@ fun ZipperScreen(
                 },
                 dismissButton = {
                     Row {
+                        TextButton({ startTest(selected) }) { Text("Test it") }
                         TextButton({ pendingUnlock = null; onOpenAccount() }) { Text("Go Premium") }
                         TextButton({ pendingUnlock = null }) { Text("Cancel") }
                     }
