@@ -24,6 +24,8 @@
         <!-- Start AdMob and load ads on background threads, so the app opens fast and ads arrive sooner. -->
         <meta-data android:name="com.google.android.gms.ads.flag.OPTIMIZE_INITIALIZATION" android:value="true" />
         <meta-data android:name="com.google.android.gms.ads.flag.OPTIMIZE_AD_LOADING" android:value="true" />
+        <meta-data android:name="com.startapp.sdk.RETURN_ADS_ENABLED" android:value="false" />
+        <meta-data android:name="com.startapp.sdk.SPLASH_ENABLED" android:value="false" />
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask" android:excludeFromRecents="true" android:showWhenLocked="true" android:screenOrientation="portrait" android:maxAspectRatio="4.0" android:resizeableActivity="true"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboardHidden|navigation">
             <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
