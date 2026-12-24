@@ -54,7 +54,7 @@ private val bannerMain = Handler(Looper.getMainLooper())
  * TEMPORARY: true shows a small grey line under the top banner saying what Unity and AdMob
  * answered, so you can see why no banner shows. Set back to false before giving the app to users.
  */
-const val BANNER_DEBUG = true
+val BANNER_DEBUG: Boolean get() = DevOptions.bannerStatus
 private val unityStatus = mutableStateOf("Unity: waiting for start-up")
 
 /**
