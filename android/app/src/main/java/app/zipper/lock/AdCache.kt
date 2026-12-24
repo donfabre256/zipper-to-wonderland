@@ -51,6 +51,8 @@ object AdCache {
     private var banner: AdView? = null
     private var bannerLoaded = false
     val bannerVersion = mutableIntStateOf(0)
+    /** Last AdMob banner answer, shown under the banner while BANNER_DEBUG is on. */
+    val bannerStatus = mutableStateOf("AdMob: not asked yet")
 
     /** Safe to call many times; only the first call starts the SDK. */
     fun start(context: Context) {
@@ -152,9 +154,10 @@ object AdCache {
         view.adUnitId = unit
         view.setAdSize(AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(context, widthDp))
         view.adListener = object : AdListener() {
-            override fun onAdLoaded() { bannerLoaded = true; bannerVersion.intValue += 1 }
+            override fun onAdLoaded() { bannerLoaded = true; bannerStatus.value = "AdMob: banner loaded"; bannerVersion.intValue += 1 }
             override fun onAdFailedToLoad(error: LoadAdError) {
                 Log.e(TAG, "Banner failed: ${error.code} ${error.message}")
+                bannerStatus.value = "AdMob failed: ${error.code} ${error.message}"
                 if (!bannerLoaded) {
                     banner = null
                     view.destroy()
