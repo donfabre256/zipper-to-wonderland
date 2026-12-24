@@ -126,22 +126,12 @@ fun ZipperScreen(
     var skin by remember {
         mutableStateOf(customStore.catalog().firstOrNull { it.id == access.selected } ?: PHOTO_SKINS[0])
     }
-    // Charging animation: while the charger is in, a video plays inside the zipper with the real battery %.
+    // Charging animation is shown separately from the zipper when a charger is connected.
     val battery = rememberBattery()
     var chargeChoice by remember { mutableIntStateOf(ChargeSettings.choice(context)) }
+    var chargeStaysUntilTapped by remember { mutableStateOf(ChargeSettings.keepUntilTapped(context)) }
     var showChargePicker by remember { mutableStateOf(false) }
-    var chargePreviewUntil by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(chargePreviewUntil) {
-        if (chargePreviewUntil != 0L) {
-            kotlinx.coroutines.delay((chargePreviewUntil - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L))
-            chargePreviewUntil = 0L
-        }
-    }
-    val chargeVideo = remember(chargeChoice) { ChargeSettings.video(context, chargeChoice) }
-    var testing by remember { mutableStateOf(false) }
-    val charging = chargeVideo != null && !testing && (battery.charging || chargePreviewUntil != 0L)
-    // Same teeth and puller as the chosen skin; only the fabric shows the charging video.
-    val shownSkin = if (charging) skin.copy(video = chargeVideo) else skin
+    val shownSkin = skin
     var hw by remember { mutableStateOf<SkinHardware?>(null) }
     var videoFrame by remember(skin.cover) { mutableStateOf(false) }
     LaunchedEffect(skin.cover) {
@@ -178,7 +168,6 @@ fun ZipperScreen(
     var pendingUnlock by remember { mutableStateOf<PhotoSkin?>(null) }
     // Locked skin being tried out on the real zipper before watching the ad (nothing is saved).
     var testSkin by remember { mutableStateOf<PhotoSkin?>(null) }
-    SideEffect { testing = testSkin != null }
     var accessTick by remember { mutableIntStateOf(0) }
     // Skin waiting for the "Use it on: zipper / wallpaper / both" choice.
     var applyChoice by remember { mutableStateOf<PhotoSkin?>(null) }
@@ -253,7 +242,6 @@ fun ZipperScreen(
         if (!settingWallpaper) showWallpaper = false
         pendingUnlock = null
         showChargePicker = false
-        chargePreviewUntil = 0L
         endTest(offerUnlock = false)
     }
 
@@ -776,9 +764,17 @@ fun ZipperScreen(
                         }
                         SettingsLink(
                             "Charging animation",
-                            CHARGE_ANIMATIONS.getOrNull(chargeChoice - 1)?.let { "${it.title} · plays in the zipper with your battery %" } ?: "Off",
+                            CHARGE_ANIMATIONS.getOrNull(chargeChoice - 1)?.let { "${it.title} · full-screen when charging" } ?: "Off",
                             NeonRed,
                         ) { showChargePicker = true }
+                        SettingsLink(
+                            "Developer options",
+                            "Test ads and inspect Start.io banner loading.",
+                            NeonBlue,
+                        ) {
+                            showSettings = false
+                            showDevOptions = true
+                        }
                         if (usage.usesZipper) Text(
                             "POWER BUTTON & UNZIP", fontWeight = FontWeight.Bold, fontSize = 12.sp,
                             letterSpacing = 2.sp, color = NeonRed, modifier = Modifier.padding(top = 4.dp),
@@ -833,11 +829,16 @@ fun ZipperScreen(
         if (showChargePicker) ChargingAnimationDialog(
             choice = chargeChoice,
             level = battery.level,
+            keepUntilTapped = chargeStaysUntilTapped,
             onPick = { chargeChoice = it; ChargeSettings.setChoice(context, it) },
+            onKeepUntilTappedChange = {
+                chargeStaysUntilTapped = it
+                ChargeSettings.setKeepUntilTapped(context, it)
+            },
             onPreview = {
                 showChargePicker = false
                 showSettings = false
-                chargePreviewUntil = android.os.SystemClock.elapsedRealtime() + 12_000L
+                ChargingAnimationOverlay.show(context, preview = true)
             },
             onDismiss = { showChargePicker = false },
         )

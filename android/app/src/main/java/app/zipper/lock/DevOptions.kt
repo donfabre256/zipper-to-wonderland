@@ -25,7 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Hidden developer options (tap the SETTINGS title 7 times in a row).
+ * Developer options are available from Settings and by tapping its title 7 times in a row.
  * Saved on this phone only, so turning on test ads here never affects other users.
  * Ad networks read the test setting when they start, so the app restarts to apply a change.
  */

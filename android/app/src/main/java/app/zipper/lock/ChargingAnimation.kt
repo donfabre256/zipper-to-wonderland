@@ -28,10 +28,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -97,6 +100,7 @@ internal const val BADGE_RATIO = 1000f / 420f
 internal object ChargeSettings {
     private const val PREFS = "charging_animation"
     private const val CHOICE = "choice"
+    private const val KEEP_UNTIL_TAPPED = "keep_until_tapped"
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -105,6 +109,12 @@ internal object ChargeSettings {
 
     fun setChoice(context: Context, choice: Int) {
         prefs(context).edit().putInt(CHOICE, choice.coerceIn(0, CHARGE_ANIMATIONS.size)).apply()
+    }
+
+    fun keepUntilTapped(context: Context): Boolean = prefs(context).getBoolean(KEEP_UNTIL_TAPPED, false)
+
+    fun setKeepUntilTapped(context: Context, keep: Boolean) {
+        prefs(context).edit().putBoolean(KEEP_UNTIL_TAPPED, keep).apply()
     }
 
     /** "raw:charge_N" for the video player, or null when off or the video file is missing from the app. */
@@ -119,7 +129,7 @@ internal object ChargeSettings {
 
 internal data class BatteryInfo(val level: Int, val charging: Boolean)
 
-private fun batteryFrom(intent: Intent?): BatteryInfo? {
+internal fun batteryFrom(intent: Intent?): BatteryInfo? {
     if (intent == null) return null
     val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
     val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
@@ -402,12 +412,14 @@ private fun ChargeTile(index: Int, selected: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** Choose the charging animation; Preview shows it on the zipper for a few seconds without a charger. */
+/** Choose the full-screen charging animation and its dismissal behavior. */
 @Composable
 internal fun ChargingAnimationDialog(
     choice: Int,
     level: Int,
+    keepUntilTapped: Boolean,
     onPick: (Int) -> Unit,
+    onKeepUntilTappedChange: (Boolean) -> Unit,
     onPreview: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -418,17 +430,34 @@ internal fun ChargingAnimationDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    "Plays inside the zipper while the charger is plugged in, with your real battery level.",
+                    "Shows full-screen without the zipper when you connect a charger.",
                     color = Color.White.copy(alpha = 0.65f), fontSize = 12.sp,
                 )
                 ChargingBadge(level, Modifier.fillMaxWidth().aspectRatio(BADGE_RATIO))
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(3),
-                    modifier = Modifier.heightIn(max = 420.dp),
+                    modifier = Modifier.heightIn(max = 340.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     items(CHARGE_ANIMATIONS.size + 1) { i -> ChargeTile(i, selected = i == choice) { onPick(i) } }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Stay until tapped", color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "Otherwise it closes after 12 seconds.",
+                            color = Color.White.copy(alpha = 0.65f), fontSize = 11.sp,
+                        )
+                    }
+                    Switch(
+                        checked = keepUntilTapped,
+                        onCheckedChange = onKeepUntilTappedChange,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = PickGreen,
+                            checkedTrackColor = PickGreen.copy(alpha = 0.35f),
+                        ),
+                    )
                 }
             }
         },

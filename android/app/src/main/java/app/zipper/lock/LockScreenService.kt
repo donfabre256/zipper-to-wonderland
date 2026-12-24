@@ -57,10 +57,15 @@ class LockScreenService : Service() {
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            // "Wallpaper only": the skin is just the phone wallpaper, so never show the zipper lock.
-            if (!SkinUsage.get(context).usesZipper) { releaseUntilNextScreenOff(context); return }
             when (intent.action) {
+                Intent.ACTION_POWER_CONNECTED -> ChargingAnimationOverlay.show(context)
+                Intent.ACTION_POWER_DISCONNECTED -> ChargingAnimationOverlay.hide()
+                Intent.ACTION_BATTERY_CHANGED -> batteryFrom(intent)?.let {
+                    ChargingAnimationOverlay.updateBattery(it.level)
+                }
                 Intent.ACTION_SCREEN_OFF -> {
+                    // "Wallpaper only": the skin is just the phone wallpaper, so never show the zipper lock.
+                    if (!SkinUsage.get(context).usesZipper) { releaseUntilNextScreenOff(context); return }
                     SkinImageCache.preloadSelected(context)
                     if (LockSettings.mode(context) == LockMode.ALWAYS_ON) {
                         // The activity turns the display back on immediately and keeps it awake.
@@ -74,7 +79,11 @@ class LockScreenService : Service() {
                         launchZipper(context, screenOff = true)
                     }
                 }
-                Intent.ACTION_SCREEN_ON -> if (consumeWake(context)) launchZipper(context)
+                Intent.ACTION_SCREEN_ON -> {
+                    // "Wallpaper only" never shows the zipper lock on wake.
+                    if (!SkinUsage.get(context).usesZipper) { releaseUntilNextScreenOff(context); return }
+                    if (consumeWake(context)) launchZipper(context)
+                }
             }
         }
     }
@@ -108,9 +117,23 @@ class LockScreenService : Service() {
         } else {
             startForeground(1, n)
         }
-        val filter = IntentFilter().apply { addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SCREEN_ON) }
-        if (Build.VERSION.SDK_INT >= 33) registerReceiver(screenReceiver, filter, Context.RECEIVER_EXPORTED)
-        else registerReceiver(screenReceiver, filter)
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_POWER_CONNECTED)
+            addAction(Intent.ACTION_POWER_DISCONNECTED)
+            addAction(Intent.ACTION_BATTERY_CHANGED)
+        }
+        val sticky = if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(screenReceiver, filter, Context.RECEIVER_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(screenReceiver, filter)
+        }
+        batteryFrom(sticky)?.let { battery ->
+            ChargingAnimationOverlay.updateBattery(battery.level)
+            if (battery.charging) ChargingAnimationOverlay.show(this)
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int) = START_STICKY
@@ -127,7 +150,11 @@ class LockScreenService : Service() {
             alarms.set(android.app.AlarmManager.ELAPSED_REALTIME, android.os.SystemClock.elapsedRealtime() + 1000, restart)
         } catch (_: Exception) { }
     }
-    override fun onDestroy() { unregisterReceiver(screenReceiver); super.onDestroy() }
+    override fun onDestroy() {
+        unregisterReceiver(screenReceiver)
+        ChargingAnimationOverlay.hide()
+        super.onDestroy()
+    }
     override fun onBind(intent: Intent?): IBinder? = null
 }
 

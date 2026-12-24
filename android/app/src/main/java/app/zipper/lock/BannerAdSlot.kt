@@ -44,11 +44,10 @@ private fun Context.findActivity(): Activity? {
 
 @Composable
 private fun StartIoBanner(spotKey: String, activity: Activity, modifier: Modifier) {
-    val context = LocalContext.current.applicationContext
     val initialized by StartIoAds.initialized
     var bannerView by remember(spotKey) { mutableStateOf<View?>(null) }
 
-    DisposableEffect(activity, context, spotKey, initialized) {
+    DisposableEffect(activity, spotKey, initialized) {
         if (!initialized) return@DisposableEffect onDispose {}
 
         var active = true
@@ -78,7 +77,7 @@ private fun StartIoBanner(spotKey: String, activity: Activity, modifier: Modifie
             StartIoAds.bannerStatus.value = "Start.io: requesting standard banner ($spotKey)"
             Log.i(START_IO_BANNER_TAG, "Requesting standard banner for $spotKey")
             try {
-                BannerRequest(context)
+                BannerRequest(activity)
                     .setAdFormat(BannerFormat.BANNER)
                     .load { creator, error ->
                         startIoBannerMain.post {
@@ -88,7 +87,7 @@ private fun StartIoBanner(spotKey: String, activity: Activity, modifier: Modifie
                                 return@post
                             }
                             try {
-                                val view = creator.create(context, object : BannerListener {
+                                val view = creator.create(activity, object : BannerListener {
                                     override fun onReceiveAd(banner: View) {
                                         startIoBannerMain.post {
                                             if (active && currentAttempt == attempt) {

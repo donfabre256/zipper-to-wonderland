@@ -72,7 +72,7 @@ internal fun VideoSkinFabric(
     )
 }
 
-private class VideoFabricPlayer(
+internal class VideoFabricPlayer(
     private val context: Context,
     private val source: String,
     private val onFrame: (Boolean) -> Unit,
