@@ -126,6 +126,22 @@ fun ZipperScreen(
     var skin by remember {
         mutableStateOf(customStore.catalog().firstOrNull { it.id == access.selected } ?: PHOTO_SKINS[0])
     }
+    // Charging animation: while the charger is in, a video plays inside the zipper with the real battery %.
+    val battery = rememberBattery()
+    var chargeChoice by remember { mutableIntStateOf(ChargeSettings.choice(context)) }
+    var showChargePicker by remember { mutableStateOf(false) }
+    var chargePreviewUntil by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(chargePreviewUntil) {
+        if (chargePreviewUntil != 0L) {
+            kotlinx.coroutines.delay((chargePreviewUntil - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L))
+            chargePreviewUntil = 0L
+        }
+    }
+    val chargeVideo = remember(chargeChoice) { ChargeSettings.video(context, chargeChoice) }
+    var testing by remember { mutableStateOf(false) }
+    val charging = chargeVideo != null && !testing && (battery.charging || chargePreviewUntil != 0L)
+    // Same teeth and puller as the chosen skin; only the fabric shows the charging video.
+    val shownSkin = if (charging) skin.copy(video = chargeVideo) else skin
     var hw by remember { mutableStateOf<SkinHardware?>(null) }
     var videoFrame by remember(skin.cover) { mutableStateOf(false) }
     LaunchedEffect(skin.cover) {
@@ -162,6 +178,7 @@ fun ZipperScreen(
     var pendingUnlock by remember { mutableStateOf<PhotoSkin?>(null) }
     // Locked skin being tried out on the real zipper before watching the ad (nothing is saved).
     var testSkin by remember { mutableStateOf<PhotoSkin?>(null) }
+    SideEffect { testing = testSkin != null }
     var accessTick by remember { mutableIntStateOf(0) }
     // Skin waiting for the "Use it on: zipper / wallpaper / both" choice.
     var applyChoice by remember { mutableStateOf<PhotoSkin?>(null) }
@@ -235,6 +252,8 @@ fun ZipperScreen(
         showPrivacy = false
         if (!settingWallpaper) showWallpaper = false
         pendingUnlock = null
+        showChargePicker = false
+        chargePreviewUntil = 0L
         endTest(offerUnlock = false)
     }
 
@@ -306,7 +325,7 @@ fun ZipperScreen(
             val range = (h - top - reserve).coerceAtLeast(1f)
             val toothW = with(density) { (if (skin.classic) 22.dp else 50.dp).toPx() } * sizeRatio.coerceAtLeast(0.6f)
 
-            skin.video?.let { source ->
+            shownSkin.video?.let { source ->
                 key(source) {
                     VideoSkinFabric(
                         source = source,
@@ -400,7 +419,7 @@ fun ZipperScreen(
                     // Shadows sit on the fabric, so they move less than the raised metal.
                     val shadowShift = Offset(-par.x * 0.6f, -par.y * 0.6f)
 
-                    if (skin.video == null || !videoFrame) drawHalves(current.cover, cx, h, pullY, openAt)
+                    if (shownSkin.video == null || !videoFrame) drawHalves(current.cover, cx, h, pullY, openAt)
                     drawFabricDepth(cx, pullY, openAt, unit, tiltNow)
 
                     val tooth = current.tooth
@@ -479,6 +498,18 @@ fun ZipperScreen(
                         }
                     }
                 } ?: drawRect(Color(0xFF111827))
+            }
+
+            // Neon battery badge with the real level; fades away as soon as you start unzipping.
+            if (charging) {
+                val badgeAlpha = (1f - shownP * 4f).coerceIn(0f, 1f)
+                if (badgeAlpha > 0f) ChargingBadge(
+                    battery.level,
+                    (if (wide) Modifier.align(Alignment.CenterEnd).padding(end = 20.dp).fillMaxWidth(0.38f)
+                    else Modifier.align(Alignment.Center).widthIn(max = 460.dp).fillMaxWidth(0.9f))
+                        .aspectRatio(BADGE_RATIO)
+                        .graphicsLayer { alpha = badgeAlpha },
+                )
             }
         }
 
@@ -743,6 +774,11 @@ fun ZipperScreen(
                                 ),
                             )
                         }
+                        SettingsLink(
+                            "Charging animation",
+                            CHARGE_ANIMATIONS.getOrNull(chargeChoice - 1)?.let { "${it.title} · plays in the zipper with your battery %" } ?: "Off",
+                            NeonRed,
+                        ) { showChargePicker = true }
                         if (usage.usesZipper) Text(
                             "POWER BUTTON & UNZIP", fontWeight = FontWeight.Bold, fontSize = 12.sp,
                             letterSpacing = 2.sp, color = NeonRed, modifier = Modifier.padding(top = 4.dp),
@@ -793,6 +829,18 @@ fun ZipperScreen(
                 },
             )
         }
+
+        if (showChargePicker) ChargingAnimationDialog(
+            choice = chargeChoice,
+            level = battery.level,
+            onPick = { chargeChoice = it; ChargeSettings.setChoice(context, it) },
+            onPreview = {
+                showChargePicker = false
+                showSettings = false
+                chargePreviewUntil = android.os.SystemClock.elapsedRealtime() + 12_000L
+            },
+            onDismiss = { showChargePicker = false },
+        )
 
         applyChoice?.let { chosen ->
             fun apply(option: SkinUsage) {
