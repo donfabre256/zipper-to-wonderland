@@ -56,6 +56,7 @@ object AdCache {
 
     /** Safe to call many times; only the first call starts the SDK. */
     fun start(context: Context) {
+        DevOptions.load(context) // test-ads switch from hidden Developer options
         if (app != null) return
         val appContext = context.applicationContext
         app = appContext
