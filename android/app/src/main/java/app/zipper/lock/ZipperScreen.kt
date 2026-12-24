@@ -143,6 +143,8 @@ fun ZipperScreen(
     val shownSwing = if (dragging) dragSwing else swing.value
     var showPack by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
+    var showDevOptions by remember { mutableStateOf(false) }
+    val secretTaps = remember { SecretTapCounter() }
     // 3D effects: phone tilt (only while the zipper is on screen) and how far the puller is "lifted".
     val tilt = rememberTilt(active = !showPack && !showSettings && progress.value < 1f)
     val lift by androidx.compose.animation.core.animateFloatAsState(
@@ -675,6 +677,8 @@ fun ZipperScreen(
             )
         }
 
+        if (showDevOptions) DevOptionsDialog(onClose = { showDevOptions = false })
+
         if (showSettings) {
             // Neon gamer settings: black panel, glowing blue and red rows.
             AlertDialog(
@@ -684,7 +688,16 @@ fun ZipperScreen(
                 titleContentColor = NeonBlue,
                 textContentColor = NeonText,
                 shape = RoundedCornerShape(28.dp),
-                title = { Text("SETTINGS", fontWeight = FontWeight.ExtraBold, letterSpacing = 3.sp, color = NeonBlue) },
+                title = {
+                    Text(
+                        "SETTINGS", fontWeight = FontWeight.ExtraBold, letterSpacing = 3.sp, color = NeonBlue,
+                        // Tap 7 times in a row: hidden Developer options.
+                        modifier = Modifier.clickable(
+                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                            indication = null,
+                        ) { if (secretTaps.tap()) { showSettings = false; showDevOptions = true } },
+                    )
+                },
                 text = {
                     Column(
                         Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())
