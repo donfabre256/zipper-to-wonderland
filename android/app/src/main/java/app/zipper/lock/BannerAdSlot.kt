@@ -21,6 +21,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.viewinterop.AndroidView
 import com.google.android.gms.ads.AdListener
 import com.google.android.gms.ads.AdRequest
@@ -45,6 +49,13 @@ private const val UNITY_BANNER_TAG = "ZipperUnityBanner"
 private const val ADMOB_BANNER_TAG = "ZipperAdMobBanner"
 
 private val bannerMain = Handler(Looper.getMainLooper())
+
+/**
+ * TEMPORARY: true shows a small grey line under the top banner saying what Unity and AdMob
+ * answered, so you can see why no banner shows. Set back to false before giving the app to users.
+ */
+const val BANNER_DEBUG = true
+private val unityStatus = mutableStateOf("Unity: waiting for start-up")
 
 /**
  * One Unity banner for one ad spot. Every spot (top of the Skin Pack, and each spot between the
@@ -100,6 +111,7 @@ private class UnityBannerSpot(val key: String) {
                     bannerMain.post {
                         Log.i(UNITY_BANNER_TAG, "Unity banner $UNITY_BANNER_PLACEMENT ($key) loaded")
                         busy = false
+                        if (key == "top") unityStatus.value = "Unity: banner loaded"
                         if (view === banner) state.intValue = 1
                     }
                 }
@@ -131,6 +143,7 @@ private class UnityBannerSpot(val key: String) {
             loadStarted = false
             view = banner
             viewVersion.intValue += 1
+            if (key == "top") unityStatus.value = "Unity: started, loading banner…"
             state.intValue = 3 // the screen now places it; load() runs once it is attached
         } catch (e: Throwable) {
             view = null
@@ -140,6 +153,7 @@ private class UnityBannerSpot(val key: String) {
 
     private fun fail(reason: String) {
         Log.e(UNITY_BANNER_TAG, "Unity banner $UNITY_BANNER_PLACEMENT ($key) failed: $reason (showing AdMob)")
+        if (key == "top") unityStatus.value = "Unity failed: $reason"
         busy = false
         loadStarted = false
         failedAt = SystemClock.elapsedRealtime()
@@ -258,6 +272,19 @@ private fun UnityBannerOrWait(spotKey: String, modifier: Modifier): Boolean {
  */
 @Composable
 fun BannerAdSlot(modifier: Modifier = Modifier) {
+    if (!BANNER_DEBUG) { BannerAdSlotInner(modifier); return }
+    Column(modifier.fillMaxWidth()) {
+        BannerAdSlotInner(Modifier)
+        Text(
+            "${unityStatus.value}  |  ${AdCache.bannerStatus.value}",
+            color = Color(0xFF9A9AA8), fontSize = 10.sp, lineHeight = 12.sp,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+    }
+}
+
+@Composable
+private fun BannerAdSlotInner(modifier: Modifier) {
     val context = LocalContext.current
     LaunchedEffect(Unit) { AdCache.start(context); AdCache.topUp() }
     if (UnityBannerOrWait("top", modifier)) return
