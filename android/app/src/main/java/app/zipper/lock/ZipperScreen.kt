@@ -126,6 +126,22 @@ fun ZipperScreen(
     var skin by remember {
         mutableStateOf(customStore.catalog().firstOrNull { it.id == access.selected } ?: PHOTO_SKINS[0])
     }
+    // Charging animation: while the charger is in, a video plays inside the zipper with the real battery %.
+    val battery = rememberBattery()
+    var chargeChoice by remember { mutableIntStateOf(ChargeSettings.choice(context)) }
+    var showChargePicker by remember { mutableStateOf(false) }
+    var chargePreviewUntil by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(chargePreviewUntil) {
+        if (chargePreviewUntil != 0L) {
+            kotlinx.coroutines.delay((chargePreviewUntil - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L))
+            chargePreviewUntil = 0L
+        }
+    }
+    val chargeVideo = remember(chargeChoice) { ChargeSettings.video(context, chargeChoice) }
+    var testing by remember { mutableStateOf(false) }
+    val charging = chargeVideo != null && !testing && (battery.charging || chargePreviewUntil != 0L)
+    // Same teeth and puller as the chosen skin; only the fabric shows the charging video.
+    val shownSkin = if (charging) skin.copy(video = chargeVideo) else skin
     var hw by remember { mutableStateOf<SkinHardware?>(null) }
     var videoFrame by remember(skin.cover) { mutableStateOf(false) }
     LaunchedEffect(skin.cover) {
@@ -143,6 +159,8 @@ fun ZipperScreen(
     val shownSwing = if (dragging) dragSwing else swing.value
     var showPack by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
+    var showDevOptions by remember { mutableStateOf(false) }
+    val secretTaps = remember { SecretTapCounter() }
     // 3D effects: phone tilt (only while the zipper is on screen) and how far the puller is "lifted".
     val tilt = rememberTilt(active = !showPack && !showSettings && progress.value < 1f)
     val lift by androidx.compose.animation.core.animateFloatAsState(
@@ -158,13 +176,35 @@ fun ZipperScreen(
     var verified by remember { mutableStateOf(false) }
     var loadingRewardedAd by remember { mutableStateOf(false) }
     var pendingUnlock by remember { mutableStateOf<PhotoSkin?>(null) }
+    // Locked skin being tried out on the real zipper before watching the ad (nothing is saved).
+    var testSkin by remember { mutableStateOf<PhotoSkin?>(null) }
+    SideEffect { testing = testSkin != null }
     var accessTick by remember { mutableIntStateOf(0) }
     // Skin waiting for the "Use it on: zipper / wallpaper / both" choice.
     var applyChoice by remember { mutableStateOf<PhotoSkin?>(null) }
+    fun startTest(selected: PhotoSkin) {
+        pendingUnlock = null
+        showPack = false
+        testSkin = selected
+        skin = selected
+        scope.launch { progress.snapTo(0f); swing.snapTo(0f) }
+    }
+
+    /** Ends the try-out: back to the user's own skin, and offer the ad again for the tested one. */
+    fun endTest(offerUnlock: Boolean = true) {
+        val tested = testSkin ?: return
+        testSkin = null
+        skin = customStore.catalog().firstOrNull { it.id == access.selected }
+            ?.takeIf { access.isUnlocked(skinAccessIndex(it), it.id) } ?: PHOTO_SKINS.first()
+        scope.launch { progress.snapTo(0f); swing.snapTo(0f) }
+        if (offerUnlock) pendingUnlock = tested
+    }
+
     // Phone Back button / back gesture: close whatever is open, one step at a time.
     // With nothing open, Back falls through to MainActivity (sends the lock to the background).
-    BackHandler(enabled = applyChoice != null || pendingUnlock != null || showPrivacy || showWallpaper || showSettings || showPack) {
+    BackHandler(enabled = testSkin != null || applyChoice != null || pendingUnlock != null || showPrivacy || showWallpaper || showSettings || showPack) {
         when {
+            testSkin != null -> endTest()
             applyChoice != null -> applyChoice = null
             pendingUnlock != null -> pendingUnlock = null
             showPrivacy -> showPrivacy = false
@@ -212,6 +252,9 @@ fun ZipperScreen(
         showPrivacy = false
         if (!settingWallpaper) showWallpaper = false
         pendingUnlock = null
+        showChargePicker = false
+        chargePreviewUntil = 0L
+        endTest(offerUnlock = false)
     }
 
     // Only a genuinely new lock cycle or mode change closes the zipper. Unlock handover leaves it open.
@@ -256,6 +299,7 @@ fun ZipperScreen(
     }
     val date = remember(now) { SimpleDateFormat("EEEE, MMMM d", Locale.getDefault()).format(now) }
     LaunchedEffect(now.time, resetKey, premium) {
+        if (testSkin != null) return@LaunchedEffect
         // Show the free skin only while the chosen one is really locked, but keep the choice saved
         // so it comes back as soon as Premium loads or the skin is unlocked again.
         val chosen = customStore.catalog().firstOrNull { it.id == access.selected } ?: PHOTO_SKINS.first()
@@ -281,7 +325,7 @@ fun ZipperScreen(
             val range = (h - top - reserve).coerceAtLeast(1f)
             val toothW = with(density) { (if (skin.classic) 22.dp else 50.dp).toPx() } * sizeRatio.coerceAtLeast(0.6f)
 
-            skin.video?.let { source ->
+            shownSkin.video?.let { source ->
                 key(source) {
                     VideoSkinFabric(
                         source = source,
@@ -299,7 +343,7 @@ fun ZipperScreen(
                 Modifier.fillMaxSize().pointerInput(range, w, top, pullH) {
                     awaitEachGesture {
                         val down = awaitFirstDown()
-                        if (mode == LockMode.VERIFY_BEFORE_UNZIP && !verified) {
+                        if (mode == LockMode.VERIFY_BEFORE_UNZIP && !verified && testSkin == null) {
                             down.consume()
                             onAuthenticate { verified = it }
                             return@awaitEachGesture
@@ -346,7 +390,10 @@ fun ZipperScreen(
                             dragging = false
                             if (releasedAt >= UNLOCK_THRESHOLD) {
                                 progress.animateTo(1f, tween(170, easing = FastOutSlowInEasing))
-                                onUnlocked()
+                                if (testSkin != null) {
+                                    kotlinx.coroutines.delay(900) // let them see it fully open
+                                    endTest()
+                                } else onUnlocked()
                             } else {
                                 progress.animateTo(0f, spring(dampingRatio = 0.6f, stiffness = 220f))
                             }
@@ -372,7 +419,7 @@ fun ZipperScreen(
                     // Shadows sit on the fabric, so they move less than the raised metal.
                     val shadowShift = Offset(-par.x * 0.6f, -par.y * 0.6f)
 
-                    if (skin.video == null || !videoFrame) drawHalves(current.cover, cx, h, pullY, openAt)
+                    if (shownSkin.video == null || !videoFrame) drawHalves(current.cover, cx, h, pullY, openAt)
                     drawFabricDepth(cx, pullY, openAt, unit, tiltNow)
 
                     val tooth = current.tooth
@@ -452,6 +499,18 @@ fun ZipperScreen(
                     }
                 } ?: drawRect(Color(0xFF111827))
             }
+
+            // Neon battery badge with the real level; fades away as soon as you start unzipping.
+            if (charging) {
+                val badgeAlpha = (1f - shownP * 4f).coerceIn(0f, 1f)
+                if (badgeAlpha > 0f) ChargingBadge(
+                    battery.level,
+                    (if (wide) Modifier.align(Alignment.CenterEnd).padding(end = 20.dp).fillMaxWidth(0.38f)
+                    else Modifier.align(Alignment.Center).widthIn(max = 460.dp).fillMaxWidth(0.9f))
+                        .aspectRatio(BADGE_RATIO)
+                        .graphicsLayer { alpha = badgeAlpha },
+                )
+            }
         }
 
         // In landscape the clock moves to the left so it never sits on top of the zipper.
@@ -476,6 +535,7 @@ fun ZipperScreen(
 
         if (!hideText && progress.value == 0f && !dragging) {
             val hint = when {
+                testSkin != null -> "Testing — drag down to try it"
                 mode == LockMode.VERIFY_BEFORE_UNZIP && verified -> "Verified — drag down to unzip"
                 mode == LockMode.VERIFY_BEFORE_UNZIP -> "Touch zipper for fingerprint or PIN"
                 else -> "Drag down to unzip"
@@ -491,7 +551,7 @@ fun ZipperScreen(
         if (!hideText) Text(
             "Open phone", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.align(Alignment.BottomStart).navigationBarsPadding().displayCutoutPadding().padding(start = EDGE_SAFE, bottom = buttonBottom)
-                .background(Color.Black.copy(0.5f), RoundedCornerShape(20.dp)).clickable { onUnlocked() }
+                .background(Color.Black.copy(0.5f), RoundedCornerShape(20.dp)).clickable { if (testSkin != null) endTest() else onUnlocked() }
                 .padding(horizontal = 14.dp, vertical = 8.dp)
         )
 
@@ -648,6 +708,8 @@ fun ZipperScreen(
             )
         }
 
+        if (showDevOptions) DevOptionsDialog(onClose = { showDevOptions = false })
+
         if (showSettings) {
             // Neon gamer settings: black panel, glowing blue and red rows.
             AlertDialog(
@@ -657,7 +719,16 @@ fun ZipperScreen(
                 titleContentColor = NeonBlue,
                 textContentColor = NeonText,
                 shape = RoundedCornerShape(28.dp),
-                title = { Text("SETTINGS", fontWeight = FontWeight.ExtraBold, letterSpacing = 3.sp, color = NeonBlue) },
+                title = {
+                    Text(
+                        "SETTINGS", fontWeight = FontWeight.ExtraBold, letterSpacing = 3.sp, color = NeonBlue,
+                        // Tap 7 times in a row: hidden Developer options.
+                        modifier = Modifier.clickable(
+                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                            indication = null,
+                        ) { if (secretTaps.tap()) { showSettings = false; showDevOptions = true } },
+                    )
+                },
                 text = {
                     Column(
                         Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())
@@ -703,6 +774,11 @@ fun ZipperScreen(
                                 ),
                             )
                         }
+                        SettingsLink(
+                            "Charging animation",
+                            CHARGE_ANIMATIONS.getOrNull(chargeChoice - 1)?.let { "${it.title} · plays in the zipper with your battery %" } ?: "Off",
+                            NeonRed,
+                        ) { showChargePicker = true }
                         if (usage.usesZipper) Text(
                             "POWER BUTTON & UNZIP", fontWeight = FontWeight.Bold, fontSize = 12.sp,
                             letterSpacing = 2.sp, color = NeonRed, modifier = Modifier.padding(top = 4.dp),
@@ -753,6 +829,18 @@ fun ZipperScreen(
                 },
             )
         }
+
+        if (showChargePicker) ChargingAnimationDialog(
+            choice = chargeChoice,
+            level = battery.level,
+            onPick = { chargeChoice = it; ChargeSettings.setChoice(context, it) },
+            onPreview = {
+                showChargePicker = false
+                showSettings = false
+                chargePreviewUntil = android.os.SystemClock.elapsedRealtime() + 12_000L
+            },
+            onDismiss = { showChargePicker = false },
+        )
 
         applyChoice?.let { chosen ->
             fun apply(option: SkinUsage) {
@@ -826,6 +914,17 @@ fun ZipperScreen(
             )
         }
 
+        testSkin?.let { tested ->
+            Row(
+                Modifier.align(Alignment.TopCenter).statusBarsPadding().displayCutoutPadding().padding(top = 8.dp)
+                    .background(Color(0xCC2A3FD1), RoundedCornerShape(20.dp)).padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Testing ${tested.name}", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                TextButton({ endTest() }) { Text("Done", color = Color.White) }
+            }
+        }
+
         pendingUnlock?.let { selected ->
             AlertDialog(
                 onDismissRequest = { pendingUnlock = null },
@@ -855,6 +954,7 @@ fun ZipperScreen(
                 },
                 dismissButton = {
                     Row {
+                        TextButton({ startTest(selected) }) { Text("Test it") }
                         TextButton({ pendingUnlock = null; onOpenAccount() }) { Text("Go Premium") }
                         TextButton({ pendingUnlock = null }) { Text("Cancel") }
                     }

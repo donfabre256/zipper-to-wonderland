@@ -14,22 +14,27 @@ object StartIoAds {
     private val main = Handler(Looper.getMainLooper())
     private var initializationStarted = false
     val initialized = mutableStateOf(false)
+    val bannerStatus = mutableStateOf("Start.io: waiting for initialization")
 
     fun initialize(context: Context) {
         if (initializationStarted) return
         initializationStarted = true
         try {
+            DevOptions.load(context)
+            StartAppSDK.setTestAdsEnabled(DevOptions.testAds)
             StartAppSDK.initParams(context.applicationContext, APP_ID)
                 .setCallback {
                     main.post {
                         StartAppAd.disableAutoInterstitial()
                         initialized.value = true
+                        bannerStatus.value = "Start.io: SDK initialized"
                         Log.i(TAG, "Start.io SDK initialized; banner-only placements enabled")
                     }
                 }
                 .init()
         } catch (e: Exception) {
             initializationStarted = false
+            bannerStatus.value = "Start.io initialization failed: ${e.message ?: e.javaClass.simpleName}"
             Log.e(TAG, "Start.io SDK initialization failed", e)
         }
     }

@@ -9,10 +9,13 @@ import android.util.Log
 import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -20,6 +23,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.startapp.sdk.ads.banner.BannerFormat
 import com.startapp.sdk.ads.banner.BannerListener
@@ -27,6 +31,7 @@ import com.startapp.sdk.ads.banner.BannerRequest
 
 private const val START_IO_BANNER_TAG = "ZipperStartIoBanner"
 private val startIoBannerMain = Handler(Looper.getMainLooper())
+val BANNER_DEBUG: Boolean get() = DevOptions.bannerStatus
 
 private fun Context.findActivity(): Activity? {
     var context: Context? = this
@@ -55,6 +60,7 @@ private fun StartIoBanner(spotKey: String, activity: Activity, modifier: Modifie
         fun scheduleRetry(reason: String) {
             if (!active) return
             Log.e(START_IO_BANNER_TAG, "Banner $spotKey failed: $reason")
+            StartIoAds.bannerStatus.value = "Start.io failed: $reason"
             bannerView = null
             retryTask?.let(startIoBannerMain::removeCallbacks)
             val delay = retryDelayMs
@@ -69,6 +75,7 @@ private fun StartIoBanner(spotKey: String, activity: Activity, modifier: Modifie
         requestBanner = request@{
             if (!active) return@request
             val currentAttempt = ++attempt
+            StartIoAds.bannerStatus.value = "Start.io: requesting standard banner ($spotKey)"
             Log.i(START_IO_BANNER_TAG, "Requesting standard banner for $spotKey")
             try {
                 BannerRequest(context)
@@ -87,6 +94,7 @@ private fun StartIoBanner(spotKey: String, activity: Activity, modifier: Modifie
                                             if (active && currentAttempt == attempt) {
                                                 bannerView = banner
                                                 retryDelayMs = INITIAL_RETRY_MS
+                                                StartIoAds.bannerStatus.value = "Start.io: banner loaded"
                                                 Log.i(START_IO_BANNER_TAG, "Banner $spotKey loaded")
                                             }
                                         }
@@ -146,7 +154,20 @@ private fun StartIoBannerSlot(spotKey: String, modifier: Modifier) {
 
 @Composable
 fun BannerAdSlot(modifier: Modifier = Modifier) {
-    StartIoBannerSlot("top", modifier)
+    if (!BANNER_DEBUG) {
+        StartIoBannerSlot("top", modifier)
+        return
+    }
+    Column(modifier.fillMaxWidth()) {
+        StartIoBannerSlot("top", Modifier)
+        Text(
+            StartIoAds.bannerStatus.value,
+            color = Color(0xFF9A9AA8),
+            fontSize = 10.sp,
+            lineHeight = 12.sp,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+    }
 }
 
 @Composable

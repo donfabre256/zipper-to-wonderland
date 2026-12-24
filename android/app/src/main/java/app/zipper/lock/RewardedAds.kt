@@ -17,7 +17,7 @@ import com.unity3d.ads.IUnityAdsShowListener
 import com.unity3d.ads.UnityAds
 import com.unity3d.ads.UnityAdsShowOptions
 
-const val ADMOB_TEST_MODE = false // false = your real ad units. Never click your own ads.
+val ADMOB_TEST_MODE: Boolean get() = DevOptions.testAds // false = your real ad units. Never click your own ads.
 const val ADMOB_PRODUCTION_REWARDED_AD_UNIT_ID = "ca-app-pub-1017076635200974/8277185387"
 internal const val ADMOB_TEST_REWARDED_AD_UNIT_ID = "ca-app-pub-3940256099942544/5224354917"
 private const val ADMOB_ADS_TAG = "ZipperAdMobAds"
@@ -25,7 +25,7 @@ private const val ADMOB_ADS_TAG = "ZipperAdMobAds"
 // ---------- Unity rewarded ads (tried first; AdMob is the backup) ----------
 const val UNITY_GAME_ID = "800418475"
 /** false = real Unity ads. Set true only while testing. Never click your own ads. */
-const val UNITY_TEST_MODE = false
+val UNITY_TEST_MODE: Boolean get() = DevOptions.testAds // set in hidden Developer options
 /**
  * Your Unity rewarded placement. Both names used in this app before are tried, in this order,
  * so it works whichever one your Unity dashboard (Monetization > Ad Units) shows.
@@ -45,6 +45,7 @@ private object UnityRewarded {
     private val loadWaiters = mutableListOf<(String?) -> Unit>()
 
     fun init(context: Context, then: (String?) -> Unit = {}) = main.post {
+        DevOptions.load(context)
         if (initDone || UnityAds.isInitialized) { initDone = true; then(null); return@post }
         waiting += then
         if (initStarted) return@post
@@ -113,6 +114,7 @@ private object UnityRewarded {
 
 /** Starts AdMob and Unity and preloads ads, without slowing app start. */
 fun initAdMob(context: Context) {
+    DevOptions.load(context)
     AdCache.start(context)
     UnityRewarded.init(context)
 }
