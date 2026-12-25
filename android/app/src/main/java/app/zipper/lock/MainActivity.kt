@@ -48,7 +48,6 @@ class MainActivity : ComponentActivity() {
         crashReport.value = CrashLog.pending(this)
         // Ads start loading first, so they are ready the moment the Skin Pack opens.
         initAdMob(this)
-        StartIoAds.initialize(this)
         lockMode.value = LockSettings.mode(this)
         if (intent?.action == LockScreenService.ACTION_LOCK_NOW) LockScreenService.releaseUntilNextScreenOff(this)
         showOverLockScreen()

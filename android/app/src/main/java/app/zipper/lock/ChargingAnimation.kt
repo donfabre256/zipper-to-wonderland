@@ -77,8 +77,8 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /* ---------------------------------------------------------------------------------------------
- * Charging animations: a video plays inside the zipper fabric while the charger is plugged in,
- * with the neon battery badge showing the phone's real battery percentage on top.
+ * Full-screen charging animations shown when a charger is connected, with the phone's real
+ * battery percentage displayed over the video.
  * Videos live in res/raw as charge_1.mp4 ... charge_6.mp4.
  * ------------------------------------------------------------------------------------------- */
 

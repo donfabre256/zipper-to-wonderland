@@ -91,7 +91,7 @@ fun DevOptionsDialog(onClose: () -> Unit) {
         text = {
             Column {
                 DevSwitch("Test ads", if (testAds) "On: ad networks send test ads (no money)" else "Off: real ads", testAds) { testAds = it }
-                DevSwitch("Banner status line", "Grey line under the top banner showing the Start.io banner status", bannerStatus) { bannerStatus = it }
+                DevSwitch("Banner status line", "Show Unity BP_Banner_Android loading status under the top banner", bannerStatus) { bannerStatus = it }
                 Text(
                     "Only this phone is affected. The app restarts to apply changes.",
                     fontSize = 12.sp, color = Color.Gray,

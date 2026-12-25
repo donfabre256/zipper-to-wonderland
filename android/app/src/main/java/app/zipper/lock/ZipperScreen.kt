@@ -557,6 +557,13 @@ fun ZipperScreen(
                             modifier = Modifier.background(Color(0xFF2A3FD1), RoundedCornerShape(20.dp))
                                 .clickable { showWallpaper = true }.padding(horizontal = 14.dp, vertical = 8.dp)
                         )
+                        Text(
+                            "⚡ Charging animation",
+                            color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.background(Color(0xFF6D2E91), RoundedCornerShape(20.dp))
+                                .clickable { showChargePicker = true }
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                        )
                     }
                     // Banner gets its own row under the buttons, so it never covers text or skins.
                     if (!premium) {
@@ -758,7 +765,7 @@ fun ZipperScreen(
                         ) { showChargePicker = true }
                         SettingsLink(
                             "Developer options",
-                            "Test ads and inspect Start.io banner loading.",
+                            "Test ads and inspect Unity banner loading.",
                             NeonBlue,
                         ) {
                             showSettings = false
