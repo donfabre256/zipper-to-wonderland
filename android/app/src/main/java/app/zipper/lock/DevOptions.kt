@@ -25,7 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Hidden developer options (tap the SETTINGS title 7 times in a row).
+ * Developer options are available from Settings and by tapping its title 7 times in a row.
  * Saved on this phone only, so turning on test ads here never affects other users.
  * Ad networks read the test setting when they start, so the app restarts to apply a change.
  */
@@ -90,8 +90,8 @@ fun DevOptionsDialog(onClose: () -> Unit) {
         title = { Text("Developer options") },
         text = {
             Column {
-                DevSwitch("Test ads", if (testAds) "On: Unity and AdMob send test ads (no money)" else "Off: real ads", testAds) { testAds = it }
-                DevSwitch("Banner status line", "Grey line under the top banner showing what Unity and AdMob answered", bannerStatus) { bannerStatus = it }
+                DevSwitch("Test ads", if (testAds) "On: ad networks send test ads (no money)" else "Off: real ads", testAds) { testAds = it }
+                DevSwitch("Banner status line", "Show Unity BP_Banner_Android loading status under the top banner", bannerStatus) { bannerStatus = it }
                 Text(
                     "Only this phone is affected. The app restarts to apply changes.",
                     fontSize = 12.sp, color = Color.Gray,

@@ -7,13 +7,17 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
+import android.view.View
 import android.view.ViewGroup
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -22,85 +26,61 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.material3.Text
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.viewinterop.AndroidView
-import com.google.android.gms.ads.AdListener
-import com.google.android.gms.ads.AdRequest
-import com.google.android.gms.ads.AdSize
-import com.google.android.gms.ads.AdView
-import com.google.android.gms.ads.LoadAdError
 import com.unity3d.ads.UnityAds
 import com.unity3d.services.banners.BannerErrorInfo
 import com.unity3d.services.banners.BannerView
 import com.unity3d.services.banners.UnityBannerSize
 
-/**
- * Your AdMob BANNER ad unit. Used as the backup when Unity has no banner.
- * If this is ever left empty, the top slot shows a small native ad instead.
- */
-const val ADMOB_PRODUCTION_BANNER_UNIT_ID = "ca-app-pub-1017076635200974/6098109566"
-internal const val ADMOB_TEST_BANNER_UNIT_ID = "ca-app-pub-3940256099942544/9214589741"
-
-/** Your Unity banner placement (Unity dashboard > Monetization > Ad Units). Tried first. */
+/** Unity dashboard > Monetization > Ad Units. */
 const val UNITY_BANNER_PLACEMENT = "BP_Banner_Android"
 private const val UNITY_BANNER_TAG = "ZipperUnityBanner"
-private const val ADMOB_BANNER_TAG = "ZipperAdMobBanner"
 
 private val bannerMain = Handler(Looper.getMainLooper())
-
-/**
- * TEMPORARY: true shows a small grey line under the top banner saying what Unity and AdMob
- * answered, so you can see why no banner shows. Set back to false before giving the app to users.
- */
+private val unityBannerStatus = mutableStateOf("Unity: waiting for banner request")
 val BANNER_DEBUG: Boolean get() = DevOptions.bannerStatus
-private val unityStatus = mutableStateOf("Unity: waiting for start-up")
 
-/**
- * One Unity banner for one ad spot. Every spot (top of the Skin Pack, and each spot between the
- * skins) keeps its own banner, so scrolling or reopening the pack doesn't reload it.
- * Unity is started at app launch (RewardedAds.kt). The banner is only created after Unity has
- * finished starting, is placed on screen in a visible 320x50 box first, and only then loaded
- * (Unity banners can silently fail when they are loaded while not attached to the screen).
- */
-private class UnityBannerSpot(val key: String) {
+private class UnityBannerSpot(private val key: String) {
     private var view: BannerView? = null
     var owner: Activity? = null
         private set
     private var busy = false
     private var loadStarted = false
-    private var failedAt = 0L
+    private var retryDelayMs = INITIAL_RETRY_MS
+    private var loadTimeout: Runnable? = null
+    private var retryTask: Runnable? = null
 
-    /** 0 = waiting for Unity, 3 = on screen and loading, 1 = loaded, 2 = failed (show AdMob). */
+    /** 0 = waiting, 1 = loaded, 2 = retrying, 3 = attached and loading. */
     val state = mutableIntStateOf(0)
-    /** Goes up each time a new BannerView is made, so the screen picks up the new one. */
     val viewVersion = mutableIntStateOf(0)
 
     fun request(activity: Activity) = bannerMain.post {
-        // A new screen (e.g. after a restart) needs its own banner.
+        if (activity.isFinishing || activity.isDestroyed) return@post
         if (owner != null && owner !== activity) drop()
         if (view != null && (state.intValue == 1 || state.intValue == 3)) return@post
         if (busy) return@post
-        if (state.intValue == 2 && SystemClock.elapsedRealtime() - failedAt < RETRY_AFTER_FAIL_MS) return@post
-        state.intValue = 0
-        busy = true
         owner = activity
+        busy = true
+        state.intValue = 0
+        unityBannerStatus.value = "Unity: waiting for $UNITY_BANNER_PLACEMENT"
         waitForInit(activity, SystemClock.elapsedRealtime())
     }
 
     private fun waitForInit(activity: Activity, startedAt: Long) {
-        if (owner !== activity) { busy = false; return }
+        if (owner !== activity || activity.isFinishing || activity.isDestroyed) {
+            busy = false
+            return
+        }
         if (UnityAds.isInitialized) {
-            // Small pause after start-up finishes, as Unity recommends, then create the banner.
-            bannerMain.postDelayed({ if (owner === activity) create(activity) else busy = false }, 1_000)
-            return
+            bannerMain.postDelayed({
+                if (owner === activity) create(activity) else busy = false
+            }, 1_000L)
+        } else if (SystemClock.elapsedRealtime() - startedAt >= INIT_WAIT_MS) {
+            fail("Unity SDK did not initialize")
+        } else {
+            unityBannerStatus.value = "Unity: initializing SDK"
+            bannerMain.postDelayed({ waitForInit(activity, startedAt) }, 500L)
         }
-        if (SystemClock.elapsedRealtime() - startedAt > INIT_WAIT_MS) {
-            fail("Unity not ready after ${INIT_WAIT_MS / 1000}s")
-            return
-        }
-        bannerMain.postDelayed({ waitForInit(activity, startedAt) }, 500)
     }
 
     private fun create(activity: Activity) {
@@ -109,66 +89,104 @@ private class UnityBannerSpot(val key: String) {
             banner.setListener(object : BannerView.Listener() {
                 override fun onBannerLoaded(bannerAdView: BannerView?) {
                     bannerMain.post {
-                        Log.i(UNITY_BANNER_TAG, "Unity banner $UNITY_BANNER_PLACEMENT ($key) loaded")
+                        if (view !== banner) {
+                            banner.destroy()
+                            return@post
+                        }
+                        cancelLoadTimeout()
                         busy = false
-                        if (key == "top") unityStatus.value = "Unity: banner loaded"
-                        if (view === banner) state.intValue = 1
+                        retryDelayMs = INITIAL_RETRY_MS
+                        state.intValue = 1
+                        unityBannerStatus.value = "Unity: $UNITY_BANNER_PLACEMENT loaded"
+                        Log.i(UNITY_BANNER_TAG, "Unity banner $key loaded")
                     }
                 }
 
                 override fun onBannerFailedToLoad(bannerAdView: BannerView?, errorInfo: BannerErrorInfo?) {
                     bannerMain.post {
-                        if (view === banner) {
-                            view = null
-                            try { banner.destroy() } catch (_: Throwable) {}
-                        }
+                        if (view !== banner) return@post
+                        cancelLoadTimeout()
+                        view = null
+                        banner.destroy()
                         fail("${errorInfo?.errorCode}: ${errorInfo?.errorMessage}")
                     }
                 }
             })
-            // Load only once the banner is really attached to the visible screen.
-            banner.addOnAttachStateChangeListener(object : android.view.View.OnAttachStateChangeListener {
-                override fun onViewAttachedToWindow(v: android.view.View) {
+            banner.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) {
                     if (loadStarted || view !== banner) return
                     loadStarted = true
                     v.post {
-                        try { banner.load() } catch (e: Throwable) {
-                            view = null
+                        if (view !== banner) return@post
+                        loadTimeout = Runnable {
+                            if (view === banner && state.intValue == 3) {
+                                loadTimeout = null
+                                view = null
+                                banner.destroy()
+                                fail("No response from Unity banner")
+                            }
+                        }.also { bannerMain.postDelayed(it, LOAD_TIMEOUT_MS) }
+                        try {
+                            unityBannerStatus.value = "Unity: loading $UNITY_BANNER_PLACEMENT"
+                            banner.load()
+                        } catch (e: Exception) {
+                            cancelLoadTimeout()
+                            if (view === banner) view = null
+                            banner.destroy()
                             fail(e.message ?: e.javaClass.simpleName)
                         }
                     }
                 }
-                override fun onViewDetachedFromWindow(v: android.view.View) {}
+
+                override fun onViewDetachedFromWindow(v: View) = Unit
             })
-            loadStarted = false
             view = banner
+            loadStarted = false
             viewVersion.intValue += 1
-            if (key == "top") unityStatus.value = "Unity: started, loading banner…"
-            state.intValue = 3 // the screen now places it; load() runs once it is attached
-        } catch (e: Throwable) {
+            state.intValue = 3
+        } catch (e: Exception) {
             view = null
             fail(e.message ?: e.javaClass.simpleName)
         }
     }
 
     private fun fail(reason: String) {
-        Log.e(UNITY_BANNER_TAG, "Unity banner $UNITY_BANNER_PLACEMENT ($key) failed: $reason (showing AdMob)")
-        if (key == "top") unityStatus.value = "Unity failed: $reason"
         busy = false
         loadStarted = false
-        failedAt = SystemClock.elapsedRealtime()
         state.intValue = 2
+        unityBannerStatus.value = "Unity banner failed: $reason"
+        Log.e(UNITY_BANNER_TAG, "$UNITY_BANNER_PLACEMENT ($key) failed: $reason")
+        retryTask?.let(bannerMain::removeCallbacks)
+        val activity = owner ?: return
+        val delay = retryDelayMs
+        retryDelayMs = (retryDelayMs * 2).coerceAtMost(MAX_RETRY_MS)
+        unityBannerStatus.value += "; retrying in ${delay / 1000}s"
+        retryTask = Runnable {
+            retryTask = null
+            if (owner === activity && !activity.isFinishing && !activity.isDestroyed) request(activity)
+        }.also { bannerMain.postDelayed(it, delay) }
     }
 
-    /** The banner (loading or loaded), taken off any old parent so it can be placed again. */
+    private fun cancelLoadTimeout() {
+        loadTimeout?.let(bannerMain::removeCallbacks)
+        loadTimeout = null
+    }
+
     fun takeView(): BannerView? {
-        val v = view ?: return null
-        (v.parent as? ViewGroup)?.removeView(v)
-        return v
+        val banner = view ?: return null
+        (banner.parent as? ViewGroup)?.removeView(banner)
+        return banner
     }
 
     fun drop() {
-        try { view?.destroy() } catch (_: Throwable) {}
+        cancelLoadTimeout()
+        retryTask?.let(bannerMain::removeCallbacks)
+        retryTask = null
+        try {
+            view?.destroy()
+        } catch (e: Exception) {
+            Log.w(UNITY_BANNER_TAG, "Failed to destroy banner for $key", e)
+        }
         view = null
         owner = null
         busy = false
@@ -176,145 +194,77 @@ private class UnityBannerSpot(val key: String) {
         state.intValue = 0
     }
 
-    companion object {
+    private companion object {
         const val INIT_WAIT_MS = 15_000L
-        const val RETRY_AFTER_FAIL_MS = 60_000L
+        const val LOAD_TIMEOUT_MS = 15_000L
+        const val INITIAL_RETRY_MS = 15_000L
+        const val MAX_RETRY_MS = 5 * 60_000L
     }
 }
 
 private object UnityBanners {
     private val spots = HashMap<String, UnityBannerSpot>()
     fun spot(key: String) = spots.getOrPut(key) { UnityBannerSpot(key) }
-    fun release(activity: Activity) = bannerMain.post { spots.values.forEach { if (it.owner === activity) it.drop() } }
-}
-
-/** AdMob backup banners for the spots between skins (the top spot uses the one preloaded in AdCache). */
-private object AdMobSpotBanners {
-    private val views = HashMap<String, AdView>()
-    private val loaded = HashSet<String>()
-    val version = mutableIntStateOf(0)
-
-    fun request(context: Context, key: String) {
-        if (views.containsKey(key)) return
-        val unit = if (ADMOB_TEST_MODE) ADMOB_TEST_BANNER_UNIT_ID else ADMOB_PRODUCTION_BANNER_UNIT_ID
-        if (unit.isBlank()) return
-        val view = AdView(context.applicationContext)
-        view.adUnitId = unit
-        view.setAdSize(AdSize.BANNER) // 320x50, same size as the Unity banner
-        view.adListener = object : AdListener() {
-            override fun onAdLoaded() { loaded += key; version.intValue += 1 }
-            override fun onAdFailedToLoad(error: LoadAdError) {
-                Log.e(ADMOB_BANNER_TAG, "AdMob banner ($key) failed: ${error.code} ${error.message}")
-                if (key !in loaded) {
-                    views.remove(key)
-                    view.destroy()
-                }
-            }
-        }
-        views[key] = view
-        view.loadAd(AdRequest.Builder().build())
-    }
-
-    fun loadedView(key: String): AdView? {
-        if (key !in loaded) return null
-        val v = views[key] ?: return null
-        (v.parent as? ViewGroup)?.removeView(v)
-        return v
+    fun release(activity: Activity) = bannerMain.post {
+        spots.values.forEach { if (it.owner === activity) it.drop() }
     }
 }
 
 private fun Context.findActivity(): Activity? {
-    var c: Context? = this
-    while (c is ContextWrapper) {
-        if (c is Activity) return c
-        c = c.baseContext
+    var current: Context? = this
+    while (current is ContextWrapper) {
+        if (current is Activity) return current
+        current = current.baseContext
     }
     return null
 }
 
-/** Shows a 320x50 banner centred in a full-width dark strip. */
 @Composable
-private fun BannerStrip(modifier: Modifier, view: android.view.View) {
-    Box(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFF1A1A24)),
-        contentAlignment = Alignment.Center,
-    ) {
-        AndroidView(factory = { view }, modifier = Modifier.width(320.dp).height(50.dp))
-    }
-}
-
-/**
- * Asks Unity for a banner for this spot. Returns true if the Unity banner is showing, or if we
- * are still waiting for Unity (the space stays empty instead of flashing an AdMob ad).
- */
-@Composable
-private fun UnityBannerOrWait(spotKey: String, modifier: Modifier): Boolean {
+private fun UnityBannerOrWait(spotKey: String, modifier: Modifier) {
     val context = LocalContext.current
-    val activity = remember(context) { context.findActivity() } ?: return false
+    val activity = remember(context) { context.findActivity() } ?: return
     val spot = remember(spotKey) { UnityBanners.spot(spotKey) }
     DisposableEffect(activity, spotKey) {
         spot.request(activity)
-        onDispose { if (activity.isFinishing || activity.isDestroyed) UnityBanners.release(activity) }
+        onDispose {
+            if (activity.isFinishing || activity.isDestroyed) UnityBanners.release(activity)
+        }
     }
+
     val state = spot.state.intValue
-    if (state == 1 || state == 3) {
-        // Kept on screen while it loads, so Unity sees a visible, attached banner.
-        val view = remember(spot, spot.viewVersion.intValue) { spot.takeView() }
-        if (view != null) { BannerStrip(modifier, view); return true }
-        return false
+    val banner = if (state == 1 || state == 3) {
+        remember(spot, spot.viewVersion.intValue) { spot.takeView() }
+    } else null
+    Box(
+        modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(12.dp))
+            .background(Color(0xFF1A1A24)),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (banner != null) {
+            AndroidView(factory = { banner }, modifier = Modifier.width(320.dp).height(50.dp))
+        }
     }
-    return state == 0
 }
 
-/**
- * Banner at the top of the Skin Pack (its own row, never over other content).
- * Unity banner (BP_Banner_Android) first; if Unity has no banner, your AdMob banner shows instead.
- */
 @Composable
 fun BannerAdSlot(modifier: Modifier = Modifier) {
-    if (!BANNER_DEBUG) { BannerAdSlotInner(modifier); return }
+    if (!BANNER_DEBUG) {
+        UnityBannerOrWait("top", modifier)
+        return
+    }
     Column(modifier.fillMaxWidth()) {
-        BannerAdSlotInner(Modifier)
+        UnityBannerOrWait("top", Modifier)
         Text(
-            "${unityStatus.value}  |  ${AdCache.bannerStatus.value}",
-            color = Color(0xFF9A9AA8), fontSize = 10.sp, lineHeight = 12.sp,
+            unityBannerStatus.value,
+            color = Color(0xFF9A9AA8),
+            fontSize = 10.sp,
+            lineHeight = 12.sp,
             modifier = Modifier.padding(top = 4.dp),
         )
     }
 }
 
 @Composable
-private fun BannerAdSlotInner(modifier: Modifier) {
-    val context = LocalContext.current
-    LaunchedEffect(Unit) { AdCache.start(context); AdCache.topUp() }
-    if (UnityBannerOrWait("top", modifier)) return
-
-    val unitId = if (ADMOB_TEST_MODE) ADMOB_TEST_BANNER_UNIT_ID else ADMOB_PRODUCTION_BANNER_UNIT_ID
-    if (unitId.isBlank()) {
-        NativeAdCard(modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)))
-        return
-    }
-    val version = AdCache.bannerVersion.intValue
-    val view = remember(version) { AdCache.bannerView() } ?: return
-    AndroidView(
-        factory = { view },
-        modifier = modifier.fillMaxWidth().height(AdCache.bannerHeightDp().dp)
-            .clip(RoundedCornerShape(12.dp)).background(Color(0xFF1A1A24)),
-    )
-}
-
-/**
- * Banner for a spot between the skins (this replaced the native ads there).
- * Unity banner first; AdMob banner as backup; nothing if neither has an ad.
- */
-@Composable
 fun GridBannerAd(spotKey: String, modifier: Modifier = Modifier) {
-    val context = LocalContext.current
-    LaunchedEffect(Unit) { AdCache.start(context) }
-    if (UnityBannerOrWait(spotKey, modifier)) return
-
-    LaunchedEffect(spotKey) { AdMobSpotBanners.request(context, spotKey) }
-    val version = AdMobSpotBanners.version.intValue
-    val view = remember(spotKey, version) { AdMobSpotBanners.loadedView(spotKey) } ?: return
-    BannerStrip(modifier, view)
+    UnityBannerOrWait(spotKey, modifier)
 }
