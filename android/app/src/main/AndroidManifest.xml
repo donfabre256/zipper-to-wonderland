@@ -4,6 +4,8 @@
 
 
 
+
+
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -16,6 +18,8 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.DISABLE_KEYGUARD" />
+    <!-- Android Go phones have no "Display over other apps": the zipper opens via a full-screen notification. -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="com.google.android.gms.permission.AD_ID" />
     <application android:label="Zipper Lock Screen" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" android:theme="@style/AppTheme" android:allowBackup="false" android:resizeableActivity="true">
         <!-- Fill tall screens (Samsung 18.5:9, 20:9, 21:9 and foldables) instead of letterboxing on Android 7. -->
