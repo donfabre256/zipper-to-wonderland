@@ -1,6 +1,10 @@
+
+
 package app.zipper.lock
 
 import android.annotation.SuppressLint
+import android.app.ActivityManager
+import android.app.NotificationManager
 import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
@@ -64,13 +68,7 @@ class MainActivity : ComponentActivity() {
         onBackPressedDispatcher.addCallback(this) { backToPhone() }
 
         if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 1)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
-            try {
-                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
-            } catch (_: Exception) {
-                try { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)) } catch (_: Exception) { }
-            }
-        }
+        askForLockPermissions()
 
         auth = CloudAuth(this)
         billing = PlayBilling(this, auth)
@@ -273,6 +271,38 @@ class MainActivity : ComponentActivity() {
         return true
     }
 
+    /**
+     * Normal phones: ask for "Display over other apps".
+     * Android Go phones (e.g. ZTE Blade A36) have that switched off for good ("Feature not available"),
+     * so skip that dead-end screen and make sure full-screen notifications are allowed instead.
+     */
+    private fun askForLockPermissions() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this)) return
+        val lowRamPhone = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            (getSystemService(ActivityManager::class.java)?.isLowRamDevice == true)
+        if (!lowRamPhone) {
+            try {
+                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+            } catch (_: Exception) {
+                try { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)) } catch (_: Exception) { }
+            }
+            return
+        }
+        if (Build.VERSION.SDK_INT >= 34) {
+            val nm = getSystemService(NotificationManager::class.java)
+            if (nm != null && !nm.canUseFullScreenIntent()) {
+                try {
+                    startActivity(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:$packageName")))
+                } catch (_: Exception) { }
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        LockScreenService.clearWakeNotice(this)
+    }
+
     override fun onDestroy() {
         if (::billing.isInitialized) billing.close()
         super.onDestroy()
@@ -338,3 +368,4 @@ class MainActivity : ComponentActivity() {
         private const val REQUEST_VERIFY_BEFORE_UNZIP = 7301
     }
 }
+
