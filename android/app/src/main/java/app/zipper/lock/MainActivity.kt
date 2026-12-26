@@ -54,6 +54,7 @@ class MainActivity : ComponentActivity() {
         initAdMob(this)
         lockMode.value = LockSettings.mode(this)
         if (intent?.action == LockScreenService.ACTION_LOCK_NOW) LockScreenService.releaseUntilNextScreenOff(this)
+        markReadyInTheDark(intent)
         showOverLockScreen()
         applyLockWindowMode()
         goFullScreen()
@@ -298,6 +299,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * The zipper was opened while the screen was dark, so it is already waiting when the power button
+     * is pressed. Cancel the screen-on backup launch: a second launch at that moment would reset the
+     * zipper while the user is already looking at it, which made it seem to "appear" late.
+     */
+    private fun markReadyInTheDark(intent: Intent?) {
+        if (intent?.getBooleanExtra(LockScreenService.EXTRA_SCREEN_OFF, false) == true) {
+            LockScreenService.releaseUntilNextScreenOff(this)
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         LockScreenService.clearWakeNotice(this)
@@ -313,6 +325,7 @@ class MainActivity : ComponentActivity() {
         if (::auth.isInitialized && handleAuthIntent(intent)) return
         // Notification "Lock" button: zip up right now; no relock loop on the next screen-on.
         if (intent.action == LockScreenService.ACTION_LOCK_NOW) LockScreenService.releaseUntilNextScreenOff(this)
+        markReadyInTheDark(intent)
         showAccount.value = false
         openingPhone = false
         verifiedForCycle = false
