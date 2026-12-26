@@ -35,6 +35,8 @@ import com.unity3d.services.banners.UnityBannerSize
 /** Unity dashboard > Monetization > Ad Units. */
 const val UNITY_BANNER_PLACEMENT = "BP_Banner_Android"
 private const val UNITY_BANNER_TAG = "ZipperUnityBanner"
+private const val UNITY_BANNER_WIDTH_DP = 320
+private const val UNITY_BANNER_HEIGHT_DP = 100
 
 private val bannerMain = Handler(Looper.getMainLooper())
 private val unityBannerStatus = mutableStateOf("Unity: waiting for banner request")
@@ -85,7 +87,11 @@ private class UnityBannerSpot(private val key: String) {
 
     private fun create(activity: Activity) {
         try {
-            val banner = BannerView(activity, UNITY_BANNER_PLACEMENT, UnityBannerSize(320, 50))
+            val banner = BannerView(
+                activity,
+                UNITY_BANNER_PLACEMENT,
+                UnityBannerSize(UNITY_BANNER_WIDTH_DP, UNITY_BANNER_HEIGHT_DP),
+            )
             banner.setListener(object : BannerView.Listener() {
                 override fun onBannerLoaded(bannerAdView: BannerView?) {
                     bannerMain.post {
@@ -236,12 +242,15 @@ private fun UnityBannerOrWait(spotKey: String, modifier: Modifier) {
         remember(spot, spot.viewVersion.intValue) { spot.takeView() }
     } else null
     Box(
-        modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(12.dp))
+        modifier.fillMaxWidth().height(UNITY_BANNER_HEIGHT_DP.dp).clip(RoundedCornerShape(12.dp))
             .background(Color(0xFF1A1A24)),
         contentAlignment = Alignment.Center,
     ) {
         if (banner != null) {
-            AndroidView(factory = { banner }, modifier = Modifier.width(320.dp).height(50.dp))
+            AndroidView(
+                factory = { banner },
+                modifier = Modifier.width(UNITY_BANNER_WIDTH_DP.dp).height(UNITY_BANNER_HEIGHT_DP.dp),
+            )
         }
     }
 }
