@@ -1,3 +1,5 @@
+
+
 package app.zipper.lock
 
 import android.app.Notification
@@ -13,8 +15,12 @@ import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.provider.Settings
 
-/** Listens for the power button (screen off) and shows the zipper lock over everything. */
+/**
+ * Listens for the power button (screen off) and shows the zipper lock over everything.
+ * Works with "Display over other apps", and without it (Android Go) via a full-screen notification.
+ */
 class LockScreenService : Service() {
     companion object {
         private const val PREFS = "lock_cycle"
@@ -44,14 +50,75 @@ class LockScreenService : Service() {
         const val ACTION_LOCK_NOW = "app.zipper.lock.LOCK_NOW"
         const val EXTRA_SCREEN_OFF = "screen_off_prelaunch"
 
+        private const val WAKE_CHANNEL = "lock_wake"
+        private const val WAKE_NOTICE_ID = 2
+
+        /**
+         * Android 10+ only lets a background app open a screen if it may "display over other apps".
+         * Android Go phones (ZTE Blade A36 and other low-memory phones) switch that option off
+         * completely, so there the zipper is opened through a full-screen notification instead,
+         * the same way alarm clock apps show over the lock screen.
+         */
+        fun canOpenDirectly(context: Context): Boolean =
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || Settings.canDrawOverlays(context)
+
         private fun launchZipper(context: Context, screenOff: Boolean = false) {
+            if (canOpenDirectly(context)) {
+                try {
+                    context.startActivity(zipperIntent(context, screenOff))
+                    return
+                } catch (_: Exception) { }
+            }
+            showWakeNotice(context, screenOff)
+        }
+
+        private fun zipperIntent(context: Context, screenOff: Boolean) =
+            Intent(context, MainActivity::class.java).addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NO_ANIMATION
+            ).putExtra(EXTRA_SCREEN_OFF, screenOff)
+
+        private fun createWakeChannel(nm: NotificationManager) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+            // HIGH so the system opens the zipper, but silent: no sound, no buzz, no badge.
+            nm.createNotificationChannel(
+                NotificationChannel(WAKE_CHANNEL, "Zipper Lock screen", NotificationManager.IMPORTANCE_HIGH).apply {
+                    setSound(null, null)
+                    enableVibration(false)
+                    setShowBadge(false)
+                    lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                }
+            )
+        }
+
+        private fun showWakeNotice(context: Context, screenOff: Boolean) {
             try {
-                context.startActivity(
-                    Intent(context, MainActivity::class.java).addFlags(
-                        Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NO_ANIMATION
-                    ).putExtra(EXTRA_SCREEN_OFF, screenOff)
+                val nm = context.getSystemService(NotificationManager::class.java) ?: return
+                createWakeChannel(nm)
+                val open = PendingIntent.getActivity(
+                    context, 13, zipperIntent(context, screenOff),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
                 )
+                @Suppress("DEPRECATION")
+                val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(context, WAKE_CHANNEL)
+                    else Notification.Builder(context).setPriority(Notification.PRIORITY_HIGH)
+                val n = builder
+                    .setSmallIcon(R.mipmap.ic_launcher)
+                    .setContentTitle("Zipper Lock")
+                    .setContentText("Drag the zipper down to unlock")
+                    .setVisibility(Notification.VISIBILITY_PUBLIC)
+                    .setOnlyAlertOnce(true)
+                    .setAutoCancel(true)
+                    .setContentIntent(open)
+                    .setFullScreenIntent(open, true)
+                    .apply { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) setTimeoutAfter(15_000) }
+                    .build()
+                nm.notify(WAKE_NOTICE_ID, n)
             } catch (_: Exception) { }
+        }
+
+        /** Called by the zipper once it is on screen, so the helper notification never lingers. */
+        fun clearWakeNotice(context: Context) {
+            try { context.getSystemService(NotificationManager::class.java)?.cancel(WAKE_NOTICE_ID) } catch (_: Exception) { }
         }
     }
 
@@ -139,3 +206,4 @@ class BootReceiver : BroadcastReceiver() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(i) else context.startService(i)
     }
 }
+
