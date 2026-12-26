@@ -113,4 +113,3 @@ internal fun openVideoWallpaper(activity: Activity, skin: PhotoSkin): String? {
         }
     }
 }
-
