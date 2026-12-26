@@ -5,14 +5,11 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
-import android.view.ViewGroup
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import com.google.android.gms.ads.AdListener
 import com.google.android.gms.ads.AdLoader
 import com.google.android.gms.ads.AdRequest
-import com.google.android.gms.ads.AdSize
-import com.google.android.gms.ads.AdView
 import com.google.android.gms.ads.LoadAdError
 import com.google.android.gms.ads.MobileAds
 import com.google.android.gms.ads.nativead.NativeAd
@@ -48,12 +45,6 @@ object AdCache {
     private var rewarded: Timed<RewardedAd>? = null
     private var rewardedLoading = false
 
-    private var banner: AdView? = null
-    private var bannerLoaded = false
-    val bannerVersion = mutableIntStateOf(0)
-    /** Last AdMob banner answer, shown under the banner while BANNER_DEBUG is on. */
-    val bannerStatus = mutableStateOf("AdMob: not asked yet")
-
     /** Safe to call many times; only the first call starts the SDK. */
     fun start(context: Context) {
         DevOptions.load(context) // test-ads switch from hidden Developer options
@@ -66,11 +57,10 @@ object AdCache {
     }
 
     /** Refill everything that is missing or expired. */
-    fun topUp() = main.post { fillNative(); loadRewarded(); loadBanner() }
+    fun topUp() = main.post { fillNative(); loadRewarded() }
 
     private fun nativeUnit() = if (ADMOB_TEST_MODE) ADMOB_TEST_NATIVE_UNIT_ID else ADMOB_PRODUCTION_NATIVE_UNIT_ID
     private fun rewardedUnit() = if (ADMOB_TEST_MODE) ADMOB_TEST_REWARDED_AD_UNIT_ID else ADMOB_PRODUCTION_REWARDED_AD_UNIT_ID
-    private fun bannerUnit() = if (ADMOB_TEST_MODE) ADMOB_TEST_BANNER_UNIT_ID else ADMOB_PRODUCTION_BANNER_UNIT_ID
 
     // ---------- Native ----------
 
@@ -142,40 +132,4 @@ object AdCache {
         return ready
     }
 
-    // ---------- Banner ----------
-
-    private fun loadBanner() {
-        val context = app ?: return
-        val unit = bannerUnit()
-        if (unit.isBlank() || banner != null) return
-        val metrics = context.resources.displayMetrics
-        // Skin Pack has about 16dp padding on each side.
-        val widthDp = ((metrics.widthPixels / metrics.density).toInt() - 32).coerceAtLeast(300)
-        val view = AdView(context)
-        view.adUnitId = unit
-        view.setAdSize(AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(context, widthDp))
-        view.adListener = object : AdListener() {
-            override fun onAdLoaded() { bannerLoaded = true; bannerStatus.value = "AdMob: banner loaded"; bannerVersion.intValue += 1 }
-            override fun onAdFailedToLoad(error: LoadAdError) {
-                Log.e(TAG, "Banner failed: ${error.code} ${error.message}")
-                bannerStatus.value = "AdMob failed: ${error.code} ${error.message}"
-                if (!bannerLoaded) {
-                    banner = null
-                    view.destroy()
-                    main.postDelayed({ loadBanner() }, RETRY_MS)
-                }
-            }
-        }
-        banner = view
-        view.loadAd(AdRequest.Builder().build())
-    }
-
-    /** The preloaded banner (it refreshes itself), detached so it can be placed in the Skin Pack. */
-    fun bannerView(): AdView? {
-        val view = banner?.takeIf { bannerLoaded } ?: return null
-        (view.parent as? ViewGroup)?.removeView(view)
-        return view
-    }
-
-    fun bannerHeightDp(): Int = banner?.adSize?.height ?: 0
 }

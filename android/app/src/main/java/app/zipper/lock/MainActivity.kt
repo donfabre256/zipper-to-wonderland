@@ -381,4 +381,3 @@ class MainActivity : ComponentActivity() {
         private const val REQUEST_VERIFY_BEFORE_UNZIP = 7301
     }
 }
-
