@@ -1,3 +1,5 @@
+
+
 package app.zipper.lock
 
 import android.app.Activity
@@ -31,13 +33,28 @@ import com.google.android.gms.ads.AdRequest
 import com.google.android.gms.ads.AdSize
 import com.google.android.gms.ads.AdView
 import com.google.android.gms.ads.LoadAdError
+import com.startapp.sdk.ads.banner.Banner
+import com.startapp.sdk.ads.banner.BannerListener
+import com.startapp.sdk.adsbase.StartAppSDK
 import com.unity3d.ads.UnityAds
 import com.unity3d.services.banners.BannerErrorInfo
 import com.unity3d.services.banners.BannerView
 import com.unity3d.services.banners.UnityBannerSize
 
+/*
+ * Banner order (every banner spot):  1. Unity  ->  2. Start.io  ->  3. AdMob
+ * Each network is only asked when the one before it has no banner.
+ */
+
 /**
- * Your AdMob BANNER ad unit. Used as the backup when Unity has no banner.
+ * Your Start.io App ID (Start.io portal > Apps > your app). While this is left as the
+ * placeholder, Start.io is skipped and banners go straight from Unity to AdMob.
+ */
+const val START_IO_APP_ID = "211864523"
+private const val START_IO_TAG = "ZipperStartIoBanner"
+
+/**
+ * Your AdMob BANNER ad unit. Used as the last backup when Unity and Start.io have no banner.
  * If this is ever left empty, the top slot shows a small native ad instead.
  */
 const val ADMOB_PRODUCTION_BANNER_UNIT_ID = "ca-app-pub-1017076635200974/6098109566"
@@ -56,6 +73,7 @@ private val bannerMain = Handler(Looper.getMainLooper())
  */
 val BANNER_DEBUG: Boolean get() = DevOptions.bannerStatus
 private val unityStatus = mutableStateOf("Unity: waiting for start-up")
+private val startIoStatus = mutableStateOf("Start.io: not needed yet")
 
 /**
  * One Unity banner for one ad spot. Every spot (top of the Skin Pack, and each spot between the
@@ -152,7 +170,7 @@ private class UnityBannerSpot(val key: String) {
     }
 
     private fun fail(reason: String) {
-        Log.e(UNITY_BANNER_TAG, "Unity banner $UNITY_BANNER_PLACEMENT ($key) failed: $reason (showing AdMob)")
+        Log.e(UNITY_BANNER_TAG, "Unity banner $UNITY_BANNER_PLACEMENT ($key) failed: $reason (trying Start.io)")
         if (key == "top") unityStatus.value = "Unity failed: $reason"
         busy = false
         loadStarted = false
@@ -185,6 +203,122 @@ private class UnityBannerSpot(val key: String) {
 private object UnityBanners {
     private val spots = HashMap<String, UnityBannerSpot>()
     fun spot(key: String) = spots.getOrPut(key) { UnityBannerSpot(key) }
+    fun release(activity: Activity) = bannerMain.post { spots.values.forEach { if (it.owner === activity) it.drop() } }
+}
+
+/** Starts the Start.io SDK once. Its pop-up (interstitial) ads are switched off: banners only. */
+private object StartIo {
+    private var started = false
+    val enabled: Boolean get() = START_IO_APP_ID.isNotBlank() && START_IO_APP_ID.all { it.isDigit() }
+
+    fun start(context: Context): Boolean {
+        if (!enabled) return false
+        if (started) return true
+        return try {
+            StartAppSDK.setTestAdsEnabled(DevOptions.testAds) // hidden Developer options > Test ads
+            StartAppSDK.disableAutoInterstitial()
+            StartAppSDK.init(context.applicationContext, START_IO_APP_ID)
+            StartAppSDK.disableAutoInterstitial() // never show full-screen ads over the zipper lock
+            started = true
+            true
+        } catch (e: Throwable) {
+            Log.e(START_IO_TAG, "Start.io could not start: ${e.message}")
+            startIoStatus.value = "Start.io could not start: ${e.message}"
+            false
+        }
+    }
+}
+
+/**
+ * One Start.io banner for one ad spot, used when Unity has no banner. Start.io loads its banner
+ * by itself once it is on screen, so it is placed in the 320x50 box first, like the Unity one.
+ */
+private class StartIoBannerSpot(val key: String) {
+    private var view: Banner? = null
+    var owner: Activity? = null
+        private set
+    private var failedAt = 0L
+    private var gotAd = false
+
+    /** 0 = not asked yet, 3 = on screen and loading, 1 = loaded, 2 = failed (show AdMob). */
+    val state = mutableIntStateOf(0)
+    val viewVersion = mutableIntStateOf(0)
+
+    fun request(activity: Activity) = bannerMain.post {
+        if (owner != null && owner !== activity) drop()
+        if (view != null && (state.intValue == 1 || state.intValue == 3)) return@post
+        if (state.intValue == 2 && SystemClock.elapsedRealtime() - failedAt < RETRY_AFTER_FAIL_MS) return@post
+        if (!StartIo.start(activity)) { fail("not set up"); return@post }
+        try {
+            owner = activity
+            gotAd = false
+            val banner = Banner(activity)
+            banner.setBannerListener(object : BannerListener {
+                override fun onReceiveAd(v: android.view.View?) {
+                    bannerMain.post {
+                        if (view !== banner) return@post
+                        Log.i(START_IO_TAG, "Start.io banner ($key) loaded")
+                        gotAd = true
+                        if (key == "top") startIoStatus.value = "Start.io: banner loaded"
+                        state.intValue = 1
+                    }
+                }
+                override fun onFailedToReceiveAd(v: android.view.View?) {
+                    bannerMain.post {
+                        if (view !== banner) return@post
+                        // A later refresh that fails keeps the ad already showing.
+                        if (gotAd) return@post
+                        view = null
+                        fail(banner.errorMessage ?: "no ad")
+                    }
+                }
+                override fun onImpression(v: android.view.View?) {}
+                override fun onClick(v: android.view.View?) {}
+            })
+            view = banner
+            viewVersion.intValue += 1
+            if (key == "top") startIoStatus.value = "Start.io: loading banner…"
+            state.intValue = 3
+            // If Start.io never answers, move on to AdMob.
+            bannerMain.postDelayed({
+                if (view === banner && state.intValue == 3) { view = null; fail("no answer in ${LOAD_TIMEOUT_MS / 1000}s") }
+            }, LOAD_TIMEOUT_MS)
+        } catch (e: Throwable) {
+            view = null
+            fail(e.message ?: e.javaClass.simpleName)
+        }
+    }
+
+    private fun fail(reason: String) {
+        Log.e(START_IO_TAG, "Start.io banner ($key) failed: $reason (showing AdMob)")
+        if (key == "top") startIoStatus.value = "Start.io failed: $reason"
+        failedAt = SystemClock.elapsedRealtime()
+        state.intValue = 2
+    }
+
+    fun takeView(): Banner? {
+        val v = view ?: return null
+        (v.parent as? ViewGroup)?.removeView(v)
+        return v
+    }
+
+    fun drop() {
+        view?.let { (it.parent as? ViewGroup)?.removeView(it) }
+        view = null
+        owner = null
+        gotAd = false
+        state.intValue = 0
+    }
+
+    companion object {
+        const val LOAD_TIMEOUT_MS = 15_000L
+        const val RETRY_AFTER_FAIL_MS = 60_000L
+    }
+}
+
+private object StartIoBanners {
+    private val spots = HashMap<String, StartIoBannerSpot>()
+    fun spot(key: String) = spots.getOrPut(key) { StartIoBannerSpot(key) }
     fun release(activity: Activity) = bannerMain.post { spots.values.forEach { if (it.owner === activity) it.drop() } }
 }
 
@@ -267,8 +401,31 @@ private fun UnityBannerOrWait(spotKey: String, modifier: Modifier): Boolean {
 }
 
 /**
+ * Asks Start.io for a banner for this spot (only called once Unity has failed). Returns true if
+ * the Start.io banner is showing or still loading; false means go on to AdMob.
+ */
+@Composable
+private fun StartIoBannerOrWait(spotKey: String, modifier: Modifier): Boolean {
+    if (!StartIo.enabled) return false
+    val context = LocalContext.current
+    val activity = remember(context) { context.findActivity() } ?: return false
+    val spot = remember(spotKey) { StartIoBanners.spot(spotKey) }
+    DisposableEffect(activity, spotKey) {
+        spot.request(activity)
+        onDispose { if (activity.isFinishing || activity.isDestroyed) StartIoBanners.release(activity) }
+    }
+    val state = spot.state.intValue
+    if (state == 1 || state == 3) {
+        val view = remember(spot, spot.viewVersion.intValue) { spot.takeView() }
+        if (view != null) { BannerStrip(modifier, view); return true }
+        return false
+    }
+    return state == 0
+}
+
+/**
  * Banner at the top of the Skin Pack (its own row, never over other content).
- * Unity banner (BP_Banner_Android) first; if Unity has no banner, your AdMob banner shows instead.
+ * Unity banner (BP_Banner_Android) first, then Start.io, then your AdMob banner.
  */
 @Composable
 fun BannerAdSlot(modifier: Modifier = Modifier) {
@@ -276,7 +433,7 @@ fun BannerAdSlot(modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth()) {
         BannerAdSlotInner(Modifier)
         Text(
-            "${unityStatus.value}  |  ${AdCache.bannerStatus.value}",
+            "${unityStatus.value}  |  ${startIoStatus.value}  |  ${AdCache.bannerStatus.value}",
             color = Color(0xFF9A9AA8), fontSize = 10.sp, lineHeight = 12.sp,
             modifier = Modifier.padding(top = 4.dp),
         )
@@ -288,6 +445,7 @@ private fun BannerAdSlotInner(modifier: Modifier) {
     val context = LocalContext.current
     LaunchedEffect(Unit) { AdCache.start(context); AdCache.topUp() }
     if (UnityBannerOrWait("top", modifier)) return
+    if (StartIoBannerOrWait("top", modifier)) return
 
     val unitId = if (ADMOB_TEST_MODE) ADMOB_TEST_BANNER_UNIT_ID else ADMOB_PRODUCTION_BANNER_UNIT_ID
     if (unitId.isBlank()) {
@@ -305,16 +463,18 @@ private fun BannerAdSlotInner(modifier: Modifier) {
 
 /**
  * Banner for a spot between the skins (this replaced the native ads there).
- * Unity banner first; AdMob banner as backup; nothing if neither has an ad.
+ * Unity banner first, then Start.io, then AdMob; nothing if none of them has an ad.
  */
 @Composable
 fun GridBannerAd(spotKey: String, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     LaunchedEffect(Unit) { AdCache.start(context) }
     if (UnityBannerOrWait(spotKey, modifier)) return
+    if (StartIoBannerOrWait(spotKey, modifier)) return
 
     LaunchedEffect(spotKey) { AdMobSpotBanners.request(context, spotKey) }
     val version = AdMobSpotBanners.version.intValue
     val view = remember(spotKey, version) { AdMobSpotBanners.loadedView(spotKey) } ?: return
     BannerStrip(modifier, view)
 }
+
