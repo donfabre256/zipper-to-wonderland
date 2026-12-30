@@ -50,7 +50,10 @@ class LockScreenService : Service() {
         const val ACTION_LOCK_NOW = "app.zipper.lock.LOCK_NOW"
         const val EXTRA_SCREEN_OFF = "screen_off_prelaunch"
 
-        private const val WAKE_CHANNEL = "lock_wake"
+        // New channel id: Android never lets an app raise the importance of an existing channel,
+        // so a fresh one makes sure every phone gets the HIGH, pop-on-screen version.
+        private const val WAKE_CHANNEL = "lock_wake_v2"
+        private const val OLD_WAKE_CHANNEL = "lock_wake"
         private const val WAKE_NOTICE_ID = 2
 
         /**
@@ -79,12 +82,17 @@ class LockScreenService : Service() {
 
         private fun createWakeChannel(nm: NotificationManager) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+            try { nm.deleteNotificationChannel(OLD_WAKE_CHANNEL) } catch (_: Exception) { }
             // HIGH so the system opens the zipper, but silent: no sound, no buzz, no badge.
             nm.createNotificationChannel(
                 NotificationChannel(WAKE_CHANNEL, "Zipper Lock screen", NotificationManager.IMPORTANCE_HIGH).apply {
+                    description = "Opens the zipper when the screen turns off. Keep this on."
                     setSound(null, null)
                     enableVibration(false)
+                    enableLights(false)
                     setShowBadge(false)
+                    // Only takes effect if the user lets the app through Do Not Disturb.
+                    setBypassDnd(true)
                     lockscreenVisibility = Notification.VISIBILITY_PUBLIC
                 }
             )
@@ -94,23 +102,29 @@ class LockScreenService : Service() {
             try {
                 val nm = context.getSystemService(NotificationManager::class.java) ?: return
                 createWakeChannel(nm)
+                // Remove the previous one first: Android only fires the full-screen launch for a
+                // NEW notification, so reusing one that is still showing would not open the zipper.
+                nm.cancel(WAKE_NOTICE_ID)
                 val open = PendingIntent.getActivity(
                     context, 13, zipperIntent(context, screenOff),
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                    PendingIntent.FLAG_CANCEL_CURRENT or PendingIntent.FLAG_IMMUTABLE,
                 )
                 @Suppress("DEPRECATION")
                 val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(context, WAKE_CHANNEL)
-                    else Notification.Builder(context).setPriority(Notification.PRIORITY_HIGH)
+                    else Notification.Builder(context).setPriority(Notification.PRIORITY_MAX).setSound(null).setVibrate(null)
                 val n = builder
-                    .setSmallIcon(R.mipmap.ic_launcher)
+                    .setSmallIcon(R.drawable.ic_stat_zipper)
                     .setContentTitle("Zipper Lock")
                     .setContentText("Drag the zipper down to unlock")
+                    // Alarm category: phone makers (ZTE, Xiaomi, Tecno...) are far less likely to
+                    // turn an alarm's full-screen launch into a plain pop-up.
+                    .setCategory(Notification.CATEGORY_ALARM)
                     .setVisibility(Notification.VISIBILITY_PUBLIC)
-                    .setOnlyAlertOnce(true)
                     .setAutoCancel(true)
+                    .setShowWhen(false)
                     .setContentIntent(open)
                     .setFullScreenIntent(open, true)
-                    .apply { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) setTimeoutAfter(15_000) }
+                    .apply { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) setTimeoutAfter(60_000) }
                     .build()
                 nm.notify(WAKE_NOTICE_ID, n)
             } catch (_: Exception) { }
@@ -165,7 +179,7 @@ class LockScreenService : Service() {
         val n: Notification = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(this, CHANNEL) else Notification.Builder(this).setPriority(Notification.PRIORITY_LOW))
             .setContentTitle("Zipper Lock is active")
             .setContentText("Tap Lock to zip the screen now")
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_zipper)
             .setOngoing(true)
             .setContentIntent(lockIntent)
             .addAction(lockAction)
