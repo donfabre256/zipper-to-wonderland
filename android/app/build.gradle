@@ -1,3 +1,5 @@
+
+
 plugins {
     id 'com.android.application'
     id 'org.jetbrains.kotlin.android'
@@ -64,9 +66,21 @@ dependencies {
     implementation 'androidx.lifecycle:lifecycle-runtime-compose:2.8.7'
     implementation 'com.google.android.gms:play-services-ads:23.6.0'
     implementation 'com.unity3d.ads:unity-ads:4.22.0' // Unity rewarded ads (game 800418475)
+    implementation 'com.startapp:inapp-sdk:6.0.0' // Start.io banners (backup after Unity)
     implementation 'io.coil-kt:coil-compose:2.7.0'
     implementation 'com.android.billingclient:billing-ktx:8.0.0'
     implementation 'androidx.browser:browser:1.8.0'
     implementation 'androidx.security:security-crypto:1.1.0-alpha06'
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'
 }
+
+// Start.io asks for "any Kotlin 2.x", which would pull in a newer Kotlin than this project
+// compiles with and break the build. Keep the versions this project already uses.
+configurations.configureEach {
+    resolutionStrategy {
+        force 'org.jetbrains.kotlin:kotlin-stdlib:2.0.21'
+        force 'org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0'
+        force 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0'
+    }
+}
+
