@@ -1,3 +1,5 @@
+
+
 package app.zipper.lock
 
 import android.content.Context
@@ -66,17 +68,32 @@ object DevOptions {
     }
 }
 
-/** Counts taps on the SETTINGS title; the 7th tap in a row (under 1.5 s apart) opens the menu. */
+/**
+ * Counts taps: the "Settings" button counts as the first tap, then keep tapping the SETTINGS title.
+ * The 7th tap in a row (each under 2 s apart) opens the menu. From the 3rd tap a message shows how
+ * many taps are left, like Android's own "You are 3 steps away from being a developer".
+ */
 class SecretTapCounter {
     private var count = 0
     private var lastAt = 0L
-    fun tap(): Boolean {
+    private var toast: Toast? = null
+    fun tap(context: Context): Boolean {
         val now = android.os.SystemClock.elapsedRealtime()
-        count = if (now - lastAt < 1_500L) count + 1 else 1
+        count = if (now - lastAt < 2_000L) count + 1 else 1
         lastAt = now
-        if (count >= 7) { count = 0; return true }
+        toast?.cancel()
+        if (count >= TAPS) {
+            count = 0
+            toast = Toast.makeText(context, "Developer options", Toast.LENGTH_SHORT).also { it.show() }
+            return true
+        }
+        if (count >= 3) {
+            val left = TAPS - count
+            toast = Toast.makeText(context, "$left more tap${if (left == 1) "" else "s"} for Developer options", Toast.LENGTH_SHORT).also { it.show() }
+        }
         return false
     }
+    private companion object { const val TAPS = 7 }
 }
 
 @Composable
@@ -121,3 +138,4 @@ private fun DevSwitch(title: String, note: String, checked: Boolean, onChange: (
         Switch(checked, onChange)
     }
 }
+
