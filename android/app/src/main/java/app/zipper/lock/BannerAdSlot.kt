@@ -1,5 +1,6 @@
 
 
+
 package app.zipper.lock
 
 import android.app.Activity
@@ -35,6 +36,7 @@ import com.google.android.gms.ads.AdView
 import com.google.android.gms.ads.LoadAdError
 import com.startapp.sdk.ads.banner.Banner
 import com.startapp.sdk.ads.banner.BannerListener
+import com.startapp.sdk.adsbase.StartAppAd
 import com.startapp.sdk.adsbase.StartAppSDK
 import com.unity3d.ads.UnityAds
 import com.unity3d.services.banners.BannerErrorInfo
@@ -216,9 +218,9 @@ private object StartIo {
         if (started) return true
         return try {
             StartAppSDK.setTestAdsEnabled(DevOptions.testAds) // hidden Developer options > Test ads
-            StartAppSDK.disableAutoInterstitial()
+            StartAppAd.disableAutoInterstitial()
             StartAppSDK.init(context.applicationContext, START_IO_APP_ID)
-            StartAppSDK.disableAutoInterstitial() // never show full-screen ads over the zipper lock
+            StartAppAd.disableAutoInterstitial() // never show full-screen ads over the zipper lock
             started = true
             true
         } catch (e: Throwable) {
