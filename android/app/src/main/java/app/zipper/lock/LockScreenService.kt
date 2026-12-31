@@ -130,6 +130,57 @@ class LockScreenService : Service() {
             } catch (_: Exception) { }
         }
 
+        private fun isCharging(context: Context): Boolean = try {
+            val b = context.getSystemService(Context.BATTERY_SERVICE) as android.os.BatteryManager
+            val sticky = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            (sticky?.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0 || b.isCharging
+        } catch (_: Exception) { false }
+
+        /**
+         * Shows the full-screen charging animation on its own, above the zipper and above any app.
+         * Short delay so it lands on top of the zipper that opens at the same power press.
+         */
+        fun showCharging(context: Context, delayMs: Long = 450L) {
+            if (!ChargingActivity.enabled(context)) return
+            val app = context.applicationContext
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                if (!isCharging(app)) return@postDelayed
+                if (canOpenDirectly(app)) {
+                    try { app.startActivity(ChargingActivity.intent(app)); return@postDelayed } catch (_: Exception) { }
+                }
+                showChargingNotice(app)
+            }, delayMs)
+        }
+
+        /** Phones without "Display over other apps" (Android Go): open it through a full-screen notification. */
+        private fun showChargingNotice(context: Context) {
+            try {
+                val nm = context.getSystemService(NotificationManager::class.java) ?: return
+                createWakeChannel(nm)
+                nm.cancel(ChargingActivity.NOTICE_ID)
+                val open = PendingIntent.getActivity(
+                    context, 14, ChargingActivity.intent(context),
+                    PendingIntent.FLAG_CANCEL_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                )
+                @Suppress("DEPRECATION")
+                val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(context, WAKE_CHANNEL)
+                    else Notification.Builder(context).setPriority(Notification.PRIORITY_MAX).setSound(null).setVibrate(null)
+                val n = builder
+                    .setSmallIcon(R.drawable.ic_stat_zipper)
+                    .setContentTitle("Charging")
+                    .setContentText("Tap to see the charging animation")
+                    .setCategory(Notification.CATEGORY_ALARM)
+                    .setVisibility(Notification.VISIBILITY_PUBLIC)
+                    .setAutoCancel(true)
+                    .setShowWhen(false)
+                    .setContentIntent(open)
+                    .setFullScreenIntent(open, true)
+                    .apply { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) setTimeoutAfter(30_000) }
+                    .build()
+                nm.notify(ChargingActivity.NOTICE_ID, n)
+            } catch (_: Exception) { }
+        }
+
         /** Called by the zipper once it is on screen, so the helper notification never lingers. */
         fun clearWakeNotice(context: Context) {
             try { context.getSystemService(NotificationManager::class.java)?.cancel(WAKE_NOTICE_ID) } catch (_: Exception) { }
@@ -138,6 +189,15 @@ class LockScreenService : Service() {
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
+            // Charging animation: plugging in (in any app, screen on) or pressing power while charging.
+            when (intent.action) {
+                Intent.ACTION_POWER_CONNECTED -> {
+                    val pm = context.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+                    if (pm.isInteractive) showCharging(context, delayMs = 150L)
+                    return
+                }
+                Intent.ACTION_SCREEN_ON -> showCharging(context)
+            }
             // "Wallpaper only": the skin is just the phone wallpaper, so never show the zipper lock.
             if (!SkinUsage.get(context).usesZipper) { releaseUntilNextScreenOff(context); return }
             when (intent.action) {
@@ -189,7 +249,7 @@ class LockScreenService : Service() {
         } else {
             startForeground(1, n)
         }
-        val filter = IntentFilter().apply { addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SCREEN_ON) }
+        val filter = IntentFilter().apply { addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_POWER_CONNECTED) }
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(screenReceiver, filter, Context.RECEIVER_EXPORTED)
         else registerReceiver(screenReceiver, filter)
     }
