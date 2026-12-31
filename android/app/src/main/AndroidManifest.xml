@@ -33,6 +33,11 @@
                 <data android:scheme="zipperlock" android:host="auth" />
             </intent-filter>
         </activity>
+        <!-- Full-screen charging animation, on its own task so closing it returns to whatever app was open. -->
+        <activity android:name=".ChargingActivity" android:exported="false" android:launchMode="singleTask"
+            android:taskAffinity="app.zipper.lock.charging" android:excludeFromRecents="true" android:showWhenLocked="true"
+            android:screenOrientation="portrait" android:resizeableActivity="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboardHidden|navigation" />
         <service android:name=".LockScreenService" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Custom lock screen shown when the screen turns off" />
         </service>
