@@ -1,6 +1,5 @@
 
 
-
 package app.zipper.lock
 
 import android.app.Activity
@@ -91,6 +90,8 @@ private class UnityBannerSpot(val key: String) {
     private var busy = false
     private var loadStarted = false
     private var failedAt = 0L
+    /** True once the banner has left the screen (pack closed or scrolled away). */
+    private var detached = false
 
     /** 0 = waiting for Unity, 3 = on screen and loading, 1 = loaded, 2 = failed (show AdMob). */
     val state = mutableIntStateOf(0)
@@ -100,6 +101,8 @@ private class UnityBannerSpot(val key: String) {
     fun request(activity: Activity) = bannerMain.post {
         // A new screen (e.g. after a restart) needs its own banner.
         if (owner != null && owner !== activity) drop()
+        // A banner that went off screen often comes back blank, so ask for a fresh one.
+        if (view != null && detached) drop()
         if (view != null && (state.intValue == 1 || state.intValue == 3)) return@post
         if (busy) return@post
         if (state.intValue == 2 && SystemClock.elapsedRealtime() - failedAt < RETRY_AFTER_FAIL_MS) return@post
@@ -149,6 +152,7 @@ private class UnityBannerSpot(val key: String) {
             // Load only once the banner is really attached to the visible screen.
             banner.addOnAttachStateChangeListener(object : android.view.View.OnAttachStateChangeListener {
                 override fun onViewAttachedToWindow(v: android.view.View) {
+                    if (view === banner) detached = false
                     if (loadStarted || view !== banner) return
                     loadStarted = true
                     v.post {
@@ -158,9 +162,10 @@ private class UnityBannerSpot(val key: String) {
                         }
                     }
                 }
-                override fun onViewDetachedFromWindow(v: android.view.View) {}
+                override fun onViewDetachedFromWindow(v: android.view.View) { if (view === banner) detached = true }
             })
             loadStarted = false
+            detached = false
             view = banner
             viewVersion.intValue += 1
             if (key == "top") unityStatus.value = "Unity: started, loading banner…"
@@ -193,6 +198,7 @@ private class UnityBannerSpot(val key: String) {
         owner = null
         busy = false
         loadStarted = false
+        detached = false
         state.intValue = 0
     }
 
@@ -241,6 +247,7 @@ private class StartIoBannerSpot(val key: String) {
         private set
     private var failedAt = 0L
     private var gotAd = false
+    private var detached = false
 
     /** 0 = not asked yet, 3 = on screen and loading, 1 = loaded, 2 = failed (show AdMob). */
     val state = mutableIntStateOf(0)
@@ -248,6 +255,8 @@ private class StartIoBannerSpot(val key: String) {
 
     fun request(activity: Activity) = bannerMain.post {
         if (owner != null && owner !== activity) drop()
+        // Came back on screen after leaving it: show a fresh banner instead of a blank one.
+        if (view != null && detached) drop()
         if (view != null && (state.intValue == 1 || state.intValue == 3)) return@post
         if (state.intValue == 2 && SystemClock.elapsedRealtime() - failedAt < RETRY_AFTER_FAIL_MS) return@post
         if (!StartIo.start(activity)) { fail("not set up"); return@post }
@@ -277,6 +286,11 @@ private class StartIoBannerSpot(val key: String) {
                 override fun onImpression(v: android.view.View?) {}
                 override fun onClick(v: android.view.View?) {}
             })
+            banner.addOnAttachStateChangeListener(object : android.view.View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: android.view.View) { if (view === banner) detached = false }
+                override fun onViewDetachedFromWindow(v: android.view.View) { if (view === banner) detached = true }
+            })
+            detached = false
             view = banner
             viewVersion.intValue += 1
             if (key == "top") startIoStatus.value = "Start.io: loading banner…"
@@ -309,6 +323,7 @@ private class StartIoBannerSpot(val key: String) {
         view = null
         owner = null
         gotAd = false
+        detached = false
         state.intValue = 0
     }
 
@@ -330,7 +345,16 @@ private object AdMobSpotBanners {
     private val loaded = HashSet<String>()
     val version = mutableIntStateOf(0)
 
+    /** Spots whose banner left the screen; they get a fresh ad the next time they show. */
+    private val detached = HashSet<String>()
+
     fun request(context: Context, key: String) {
+        if (key in detached && views[key]?.isAttachedToWindow != true) {
+            detached -= key
+            loaded -= key
+            views.remove(key)?.let { (it.parent as? ViewGroup)?.removeView(it); it.destroy() }
+            version.intValue += 1
+        }
         if (views.containsKey(key)) return
         val unit = if (ADMOB_TEST_MODE) ADMOB_TEST_BANNER_UNIT_ID else ADMOB_PRODUCTION_BANNER_UNIT_ID
         if (unit.isBlank()) return
@@ -347,6 +371,10 @@ private object AdMobSpotBanners {
                 }
             }
         }
+        view.addOnAttachStateChangeListener(object : android.view.View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: android.view.View) { detached -= key }
+            override fun onViewDetachedFromWindow(v: android.view.View) { if (views[key] === view) detached += key }
+        })
         views[key] = view
         view.loadAd(AdRequest.Builder().build())
     }
