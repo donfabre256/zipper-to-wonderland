@@ -1,3 +1,5 @@
+
+
 package app.zipper.lock
 
 import androidx.compose.foundation.layout.padding
@@ -126,22 +128,13 @@ fun ZipperScreen(
     var skin by remember {
         mutableStateOf(customStore.catalog().firstOrNull { it.id == access.selected } ?: PHOTO_SKINS[0])
     }
-    // Charging animation: while the charger is in, a video plays inside the zipper with the real battery %.
+    // Charging animation: shown on its own full screen (ChargingActivity), never inside the zipper.
     val battery = rememberBattery()
     var chargeChoice by remember { mutableIntStateOf(ChargeSettings.choice(context)) }
     var showChargePicker by remember { mutableStateOf(false) }
-    var chargePreviewUntil by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(chargePreviewUntil) {
-        if (chargePreviewUntil != 0L) {
-            kotlinx.coroutines.delay((chargePreviewUntil - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L))
-            chargePreviewUntil = 0L
-        }
-    }
-    val chargeVideo = remember(chargeChoice) { ChargeSettings.video(context, chargeChoice) }
+    var chargeSeconds by remember { mutableIntStateOf(ChargeSettings.seconds(context)) }
     var testing by remember { mutableStateOf(false) }
-    val charging = chargeVideo != null && !testing && (battery.charging || chargePreviewUntil != 0L)
-    // Same teeth and puller as the chosen skin; only the fabric shows the charging video.
-    val shownSkin = if (charging) skin.copy(video = chargeVideo) else skin
+    val shownSkin = skin
     var hw by remember { mutableStateOf<SkinHardware?>(null) }
     var videoFrame by remember(skin.cover) { mutableStateOf(false) }
     LaunchedEffect(skin.cover) {
@@ -253,7 +246,6 @@ fun ZipperScreen(
         if (!settingWallpaper) showWallpaper = false
         pendingUnlock = null
         showChargePicker = false
-        chargePreviewUntil = 0L
         endTest(offerUnlock = false)
     }
 
@@ -500,17 +492,6 @@ fun ZipperScreen(
                 } ?: drawRect(Color(0xFF111827))
             }
 
-            // Neon battery badge with the real level; fades away as soon as you start unzipping.
-            if (charging) {
-                val badgeAlpha = (1f - shownP * 4f).coerceIn(0f, 1f)
-                if (badgeAlpha > 0f) ChargingBadge(
-                    battery.level,
-                    (if (wide) Modifier.align(Alignment.CenterEnd).padding(end = 20.dp).fillMaxWidth(0.38f)
-                    else Modifier.align(Alignment.Center).widthIn(max = 460.dp).fillMaxWidth(0.9f))
-                        .aspectRatio(BADGE_RATIO)
-                        .graphicsLayer { alpha = badgeAlpha },
-                )
-            }
         }
 
         // In landscape the clock moves to the left so it never sits on top of the zipper.
@@ -529,7 +510,7 @@ fun ZipperScreen(
         Text(
             if (hideText) "⚙" else "⚙ Settings", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.align(Alignment.TopEnd).displayCutoutPadding().padding(top = 18.dp, end = EDGE_SAFE)
-                .background(Color.Black.copy(0.5f), RoundedCornerShape(20.dp)).clickable { showSettings = true }
+                .background(Color.Black.copy(0.5f), RoundedCornerShape(20.dp)).clickable { secretTaps.tap(context); showSettings = true }
                 .padding(horizontal = 12.dp, vertical = 7.dp)
         )
 
@@ -579,6 +560,13 @@ fun ZipperScreen(
                             color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.background(Color(0xFF2A3FD1), RoundedCornerShape(20.dp))
                                 .clickable { showWallpaper = true }.padding(horizontal = 14.dp, vertical = 8.dp)
+                        )
+                        // Charging animation: pick the video and how long it stays on screen.
+                        Text(
+                            "⚡ Charging",
+                            color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.background(Color(0xFF0E7A3A), RoundedCornerShape(20.dp))
+                                .clickable { showChargePicker = true }.padding(horizontal = 14.dp, vertical = 8.dp)
                         )
                     }
                     // Banner gets its own row under the buttons, so it never covers text or skins.
@@ -723,10 +711,10 @@ fun ZipperScreen(
                     Text(
                         "SETTINGS", fontWeight = FontWeight.ExtraBold, letterSpacing = 3.sp, color = NeonBlue,
                         // Tap 7 times in a row: hidden Developer options.
-                        modifier = Modifier.clickable(
+                        modifier = Modifier.fillMaxWidth().clickable(
                             interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                             indication = null,
-                        ) { if (secretTaps.tap()) { showSettings = false; showDevOptions = true } },
+                        ) { if (secretTaps.tap(context)) { showSettings = false; showDevOptions = true } },
                     )
                 },
                 text = {
@@ -776,7 +764,7 @@ fun ZipperScreen(
                         }
                         SettingsLink(
                             "Charging animation",
-                            CHARGE_ANIMATIONS.getOrNull(chargeChoice - 1)?.let { "${it.title} · plays in the zipper with your battery %" } ?: "Off",
+                            CHARGE_ANIMATIONS.getOrNull(chargeChoice - 1)?.let { "${it.title} · ${chargeTimeLabel(chargeSeconds)} · full screen with your battery %" } ?: "Off",
                             NeonRed,
                         ) { showChargePicker = true }
                         if (usage.usesZipper) Text(
@@ -833,11 +821,14 @@ fun ZipperScreen(
         if (showChargePicker) ChargingAnimationDialog(
             choice = chargeChoice,
             level = battery.level,
+            seconds = chargeSeconds,
+            onSeconds = { chargeSeconds = it; ChargeSettings.setSeconds(context, it) },
             onPick = { chargeChoice = it; ChargeSettings.setChoice(context, it) },
             onPreview = {
                 showChargePicker = false
                 showSettings = false
-                chargePreviewUntil = android.os.SystemClock.elapsedRealtime() + 12_000L
+                showPack = false
+                try { context.startActivity(ChargingActivity.intent(context, preview = true)) } catch (_: Exception) { }
             },
             onDismiss = { showChargePicker = false },
         )
@@ -1215,3 +1206,4 @@ internal fun openKeepRunningSettings(context: Context) {
     }
     Toast.makeText(context, "Open Settings > Battery and allow Zipper Lock to run in the background.", Toast.LENGTH_LONG).show()
 }
+
