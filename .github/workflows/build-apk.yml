@@ -2,6 +2,8 @@
 
 
 
+
+
 name: Build Android APK
 on:
   workflow_dispatch:
@@ -9,7 +11,7 @@ on:
     branches: [main]
     paths: ['android/**', '.github/workflows/build-apk.yml']
 permissions:
-  contents: read
+  contents: write # lets the build publish the APK for the website's Download button
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -49,4 +51,17 @@ jobs:
           name: zipper-lock-screen-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+      # Publish the APK at a fixed web address for the website's Download button:
+      # https://github.com/donfabre256/zipper-to-wonderland/releases/download/apk/zipper-lock-screen.apk
+      - name: Name APK for download
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk zipper-lock-screen.apk
+      - name: Publish APK for website download
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk
+          name: Zipper Lock Screen (latest APK)
+          body: Latest Android build. Install the APK on your phone and allow installs from your browser when asked.
+          files: zipper-lock-screen.apk
+          overwrite_files: true
+          make_latest: true
 
