@@ -1,3 +1,5 @@
+
+
 package app.zipper.lock
 
 import android.content.BroadcastReceiver
@@ -20,6 +22,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -90,6 +94,11 @@ internal val CHARGE_ANIMATIONS = listOf(
     ChargeAnimation("charge_6", "Storm Bolt"),
 )
 
+/** Time choices for the charging animation, in seconds. 0 = stays until you tap it. */
+internal val CHARGE_TIMES = listOf(3, 4, 5, 10, 15, 30, 0)
+
+internal fun chargeTimeLabel(seconds: Int) = if (seconds == 0) "until tapped" else "${seconds}s"
+
 /** Width / height of the battery badge. */
 internal const val BADGE_RATIO = 1000f / 420f
 
@@ -102,6 +111,15 @@ internal object ChargeSettings {
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     fun choice(context: Context): Int = prefs(context).getInt(CHOICE, 1).coerceIn(0, CHARGE_ANIMATIONS.size)
+
+    private const val SECONDS = "seconds"
+
+    /** How long the animation stays if not tapped. 0 = stays until tapped. Default 4 seconds. */
+    fun seconds(context: Context): Int = prefs(context).getInt(SECONDS, 4).let { if (it in CHARGE_TIMES) it else 4 }
+
+    fun setSeconds(context: Context, seconds: Int) {
+        prefs(context).edit().putInt(SECONDS, seconds).apply()
+    }
 
     fun setChoice(context: Context, choice: Int) {
         prefs(context).edit().putInt(CHOICE, choice.coerceIn(0, CHARGE_ANIMATIONS.size)).apply()
@@ -402,11 +420,13 @@ private fun ChargeTile(index: Int, selected: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** Choose the charging animation; Preview shows it on the zipper for a few seconds without a charger. */
+/** Choose the charging animation; Preview plays it full screen for a few seconds without a charger. */
 @Composable
 internal fun ChargingAnimationDialog(
     choice: Int,
     level: Int,
+    seconds: Int,
+    onSeconds: (Int) -> Unit,
     onPick: (Int) -> Unit,
     onPreview: () -> Unit,
     onDismiss: () -> Unit,
@@ -418,10 +438,26 @@ internal fun ChargingAnimationDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    "Plays inside the zipper while the charger is plugged in, with your real battery level.",
+                    "Plays full screen, without the zipper, when you plug in the charger (even inside other apps) and when you press the power button while charging. Shows your real battery level.",
                     color = Color.White.copy(alpha = 0.65f), fontSize = 12.sp,
                 )
                 ChargingBadge(level, Modifier.fillMaxWidth().aspectRatio(BADGE_RATIO))
+                Text("Stays on screen (tap it to close sooner)", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                androidx.compose.foundation.layout.Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    CHARGE_TIMES.forEach { t ->
+                        val on = t == seconds
+                        Text(
+                            if (t == 0) "Until tapped" else "$t sec",
+                            color = if (on) Color.Black else Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.clip(RoundedCornerShape(16.dp))
+                                .background(if (on) PickGreen else Color.White.copy(alpha = 0.12f))
+                                .clickable { onSeconds(t) }.padding(horizontal = 12.dp, vertical = 7.dp),
+                        )
+                    }
+                }
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(3),
                     modifier = Modifier.heightIn(max = 420.dp),
@@ -440,3 +476,4 @@ internal fun ChargingAnimationDialog(
         },
     )
 }
+
