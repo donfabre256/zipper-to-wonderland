@@ -34,4 +34,4 @@
 - [ ] Activate and test the $1/month Play subscription: waiting on the Play Console monthly product, skipped service-account secret, and publishing the verification endpoint.
 - [x] Add the gallery-only two-completed-ad rule and verified subscriber bypass; phone ad checks remain pending.
 - [x] Add the persisted Hide clock and text switch with accessible icon exits.
-- [ ] Complete final Android signing/lint and rerun the updated project tests. Native code compiled, but final checks were still running when credits ran out; unsigned live endpoint requests return 401.
+- [x] Compile and sign the debug APK, pass native unit tests and Android lint, and pass all 64 project tests. Unsigned live endpoint requests return 401; real-device sign-in and payment checks remain blocked on configuration.
