@@ -96,7 +96,10 @@ class VideoWallpaperService : WallpaperService() {
         fun reload() {
             val source = applicationContext.getSharedPreferences(LIVE_WALLPAPER_PREFS, Context.MODE_PRIVATE)
                 .getString(LIVE_WALLPAPER_SOURCE, null) ?: VIDEO_SKINS.first().video ?: return
-            playlist = source.split("\n").map { it.trim() }.filter { it.isNotEmpty() }
+            // Skip built-in videos that were removed from the app (an old saved choice would otherwise loop on errors).
+            playlist = source.split("\n").map { it.trim() }.filter { it.isNotEmpty() }.filter { path ->
+                !path.startsWith("raw:") || resources.getIdentifier(path.removePrefix("raw:"), "raw", packageName) != 0
+            }.ifEmpty { listOfNotNull(VIDEO_SKINS.first().video) }
             index = 0
             retries = 0
             release()
