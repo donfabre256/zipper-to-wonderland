@@ -101,6 +101,7 @@ class CloudAuth(context: Context) {
             .putString("user_id", next.userId)
             .putString("email", next.email)
             .apply()
+        if (session.value?.userId != next.userId) { profile.value = null; PremiumAccess.update(false, 0L) }
         session.value = next
     }
 
@@ -122,7 +123,7 @@ class CloudAuth(context: Context) {
             onSessionChanged?.invoke()
         } catch (_: Exception) {
             // Keep a cached account visible during a temporary network failure; protected calls still verify.
-            if (session.value?.expiresAt ?: 0 < System.currentTimeMillis() - 86_400_000) clearSession()
+            if ((session.value?.expiresAt ?: 0L) < System.currentTimeMillis() - 86_400_000) clearSession()
         }
     }
 
@@ -213,13 +214,14 @@ class CloudAuth(context: Context) {
         val rows = org.json.JSONArray(response.body)
         if (rows.length() == 0) return
         val row = rows.getJSONObject(0)
+        if (session.value?.userId != current.userId) return
         profile.value = UserProfile(
             row.optString("display_name"),
             row.optString("avatar_url").takeIf { it.isNotBlank() && it != "null" },
         )
     }
 
-    suspend fun updateProfile(displayName: String) {
+    suspend fun updateProfile(displayName: String, avatarUrl: String) {
         busy.value = true
         notice.value = null
         try {
@@ -227,11 +229,12 @@ class CloudAuth(context: Context) {
             val response = cloudRequest(
                 "/rest/v1/profiles?id=eq.${current.userId}", "PATCH",
                 JSONObject().put("display_name", displayName.trim().take(120))
-                    .put("updated_at", isoNow()),
+                    .put("avatar_url", avatarUrl.trim().takeIf { it.startsWith("https://") } ?: JSONObject.NULL)
+                    .put("updated_at", java.time.Instant.now().toString()),
                 validAccessToken(),
             )
             requireSuccess(response, "Could not save the profile.")
-            profile.value = profile.value?.copy(displayName = displayName.trim().take(120))
+            profile.value = profile.value?.copy(displayName = displayName.trim().take(120), avatarUrl = avatarUrl.trim().takeIf { it.startsWith("https://") })
                 ?: UserProfile(displayName.trim().take(120), null)
             notice.value = "Profile saved."
         } catch (error: Exception) {
@@ -239,15 +242,17 @@ class CloudAuth(context: Context) {
         } finally { busy.value = false }
     }
 
-    fun googleSignInUrl(): String {
-        val verifier = ByteArray(48).also { SecureRandom().nextBytes(it) }
-            .let { Base64.encodeToString(it, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP) }
-        prefs.edit().putString("pkce_verifier", verifier).apply()
-        val digest = MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.US_ASCII))
-        val challenge = Base64.encodeToString(digest, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
-        return BuildConfig.SUPABASE_URL.removeSuffix("/") + "/auth/v1/authorize?provider=google" +
-            "&redirect_to=${URLEncoder.encode(AUTH_REDIRECT, "UTF-8")}" +
-            "&code_challenge=$challenge&code_challenge_method=s256"
+    suspend fun signInWithGoogleToken(idToken: String) {
+        busy.value = true
+        notice.value = null
+        try {
+            val response = cloudRequest("/auth/v1/token?grant_type=id_token", "POST", JSONObject()
+                .put("provider", "google").put("id_token", idToken))
+            saveSession(requireSuccess(response, "Could not sign in with Google."))
+            afterSession()
+        } catch (error: Exception) {
+            notice.value = error.message ?: "Could not sign in with Google."
+        } finally { busy.value = false }
     }
 
     suspend fun handleAuthRedirect(uri: Uri) {
@@ -288,6 +293,7 @@ class CloudAuth(context: Context) {
     }
 
     suspend fun backendRequest(path: String, body: JSONObject? = null): JSONObject {
+        val accountId = session.value?.userId ?: throw IllegalStateException("Please sign in first.")
         val method = if (body == null) "GET" else "POST"
         val response = withContext(Dispatchers.IO) {
             val json = "application/json; charset=utf-8".toMediaType()
@@ -298,6 +304,7 @@ class CloudAuth(context: Context) {
                 .build()
             http.newCall(request).execute().use { CloudResponse(it.code, it.body?.string().orEmpty()) }
         }
+        if (session.value?.userId != accountId) throw IllegalStateException("Account changed. Try again.")
         return requireSuccess(response, "Subscription service is unavailable. Try again later.")
     }
 
@@ -320,7 +327,7 @@ class CloudAuth(context: Context) {
 /**
  * Encrypted storage can fail on the very first launch on some phones (Android keystore not ready,
  * or an old key left over from a previous install). That used to crash the app on first open.
- * Now: reset the storage and try again, and as a last resort use private app storage.
+ * Now: reset the storage and try again, and as a last resort keep this session in memory only.
  */
 private fun openSecurePrefs(app: Context): android.content.SharedPreferences {
     fun open(): android.content.SharedPreferences = EncryptedSharedPreferences.create(
@@ -335,8 +342,8 @@ private fun openSecurePrefs(app: Context): android.content.SharedPreferences {
         android.util.Log.e("ZipperAuth", "Secure storage failed, resetting it", first)
         try { app.deleteSharedPreferences("cloud_auth") } catch (_: Throwable) { }
         try { open() } catch (second: Throwable) {
-            android.util.Log.e("ZipperAuth", "Secure storage unavailable, using app storage", second)
-            app.getSharedPreferences("cloud_auth_fallback", Context.MODE_PRIVATE)
+            android.util.Log.e("ZipperAuth", "Secure storage unavailable; session will not be persisted", second)
+            MemoryPreferences()
         }
     }
 }

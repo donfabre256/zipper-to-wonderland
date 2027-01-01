@@ -22,3 +22,7 @@
 - Android lock screen never traps the user: dismiss cancel/error and Back move the task back so the phone's own lock takes over.
 - Android personal media uses OpenDocument and validated app-private copies with bounded photo/poster previews; custom access indices follow built-ins and cache keys use the cover URI, so replaced media survives restart without stale artwork or unintended free access.
 - Android video fabric uses one muted looping MediaPlayer/TextureView clipped into the zipper's two panels; pause when hidden or backgrounded and release on disposal, so videos reveal the wallpaper without per-frame bitmap allocation.
+
+- Native accounts use Cloud Auth, encrypted Android token storage (memory-only if the keystore fails), and owner-only profiles; account screens require the phone keyguard to be dismissed to avoid exposing personal data over the lock.
+- Google Play subscriptions are verified in the authenticated stable Android API against the app account identifier; clients never write subscriptions or trust reward callbacks as subscription proof, so payment tokens cannot unlock another account.
+- Native gallery rewards use SkinRules.kt and persisted completed-ad counts; keep subscription access separate from 24-hour rewards so either can expire independently.

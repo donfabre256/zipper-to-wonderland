@@ -14,7 +14,7 @@ it("saves personal media on the device before changing its saved catalog entry",
   expect(store.indexOf('File(directory, "preview.jpg").outputStream()'))
     .toBeLessThan(store.indexOf("prefs.edit().putString(id, token).commit()"));
   expect(store).toContain("directory.deleteRecursively()");
-  expect(store).toContain("if (!cover.isFile || !preview.isFile || (video && !movie.isFile)) return null");
+  expect(store).toContain("if (!cover.isFile || !preview.isFile || (video && movies.isEmpty())) return null");
   expect(store).toContain(".size(1080, 1920).allowHardware(false)");
 });
 
@@ -23,7 +23,7 @@ it("keeps both uploaded skin slots nonfree and checks access before selecting th
   expect(store).toContain('"custom-video" -> PHOTO_SKINS.size + 1');
   expect(screen).toContain("access.isUnlocked(skinAccessIndex(selected), selected.id)");
   expect(screen).toContain("else pendingUnlock = selected");
-  expect(screen).toContain("access.isUnlocked(skinAccessIndex(skin), skin.id, now.time)");
+  expect(screen).toContain("access.isUnlocked(skinAccessIndex(chosen), chosen.id, now.time)");
   const access = readFileSync(`${base}SkinAccess.kt`, "utf8");
   expect(access).toContain("const val FREE_SKIN_COUNT = 1");
   expect(access).toContain("index >= 0 &&");
@@ -65,12 +65,12 @@ it("reloads replacement media and warms saved custom selections after screen-off
 });
 
 it("loops muted video only while the zipper is visible and pauses in the background", () => {
-  expect(player).toContain("media.isLooping = true");
+  expect(player).toContain("media.isLooping = playlist.size <= 1");
   expect(player).toContain("media.setVolume(0f, 0f)");
-  expect(player).toContain("if (active && foreground)");
+  expect(player).toContain("val playing = active && foreground");
   expect(player).toContain("else if (media.isPlaying) media.pause()");
   expect(player).toContain("Lifecycle.State.STARTED");
-  expect(player).toContain("player?.release()");
+  expect(player).toContain("try { media.release() }");
   expect(player).toContain("surface?.release()");
   expect(screen).toContain("active = !showPack && !showSettings && shownP < 1f");
   expect(player).toContain("for (side in 0..1)");

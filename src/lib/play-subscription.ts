@@ -8,7 +8,7 @@ export const playPurchaseSchema = z.object({
   lineItems: z.array(z.object({
     productId: z.string(),
     expiryTime: z.string().datetime({ offset: true }).optional(),
-    autoRenewingPlan: z.unknown().nullable().optional(),
+    autoRenewingPlan: z.object({ autoRenewEnabled: z.boolean().optional() }).nullable().optional(),
   })).min(1),
   externalAccountIdentifiers: z.object({
     obfuscatedExternalAccountId: z.string().optional(),
@@ -51,6 +51,6 @@ export function subscriptionEntitlement(
   return {
     active: accessibleStates.has(purchase.subscriptionState) && expiry > now,
     expiresAt: new Date(expiry).toISOString(),
-    autoRenewing: item.autoRenewingPlan != null,
+    autoRenewing: item.autoRenewingPlan?.autoRenewEnabled === true,
   };
 }

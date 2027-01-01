@@ -45,6 +45,8 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -109,8 +111,7 @@ fun ZipperScreen(
     val access = remember { SkinAccess(context) }
     // Premium loads a moment after launch. Until it does, trust the last confirmed status so
     // a Premium user's chosen skin (custom ones included) is never swapped for the free skin.
-    if (premium) access.rememberPremium()
-    access.premium = premium || access.recentlyPremium()
+    access.premium = premium
     var hideText by remember { mutableStateOf(access.hideText) }
     val customStore = remember { CustomSkinStore(context.applicationContext) }
     var customPhoto by remember { mutableStateOf(customStore.skin(false)) }
@@ -510,7 +511,7 @@ fun ZipperScreen(
         Text(
             if (hideText) "⚙" else "⚙ Settings", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.align(Alignment.TopEnd).displayCutoutPadding().padding(top = 18.dp, end = EDGE_SAFE)
-                .background(Color.Black.copy(0.5f), RoundedCornerShape(20.dp)).clickable { secretTaps.tap(context); showSettings = true }
+                .background(Color.Black.copy(0.5f), RoundedCornerShape(20.dp)).semantics { contentDescription = "Settings" }.clickable { secretTaps.tap(context); showSettings = true }
                 .padding(horizontal = 12.dp, vertical = 7.dp)
         )
 
@@ -529,17 +530,17 @@ fun ZipperScreen(
             )
         }
 
-        if (!hideText) Text(
-            "Open phone", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+        Text(
+            if (hideText) "↗" else "Open phone", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.align(Alignment.BottomStart).navigationBarsPadding().displayCutoutPadding().padding(start = EDGE_SAFE, bottom = buttonBottom)
-                .background(Color.Black.copy(0.5f), RoundedCornerShape(20.dp)).clickable { if (testSkin != null) endTest() else onUnlocked() }
+                .background(Color.Black.copy(0.5f), RoundedCornerShape(20.dp)).semantics { contentDescription = "Open phone" }.clickable { if (testSkin != null) endTest() else onUnlocked() }
                 .padding(horizontal = 14.dp, vertical = 8.dp)
         )
 
         Text(
             if (hideText) "🎨" else "🎨 Skins", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().displayCutoutPadding().padding(end = EDGE_SAFE, bottom = buttonBottom)
-                .background(Color.Black.copy(0.5f), RoundedCornerShape(20.dp)).clickable { showPack = true }
+                .background(Color.Black.copy(0.5f), RoundedCornerShape(20.dp)).semantics { contentDescription = "Skins" }.clickable { showPack = true }
                 .padding(horizontal = 14.dp, vertical = 8.dp)
         )
 
@@ -624,8 +625,8 @@ fun ZipperScreen(
                                             Modifier.fillMaxSize(), contentScale = ContentScale.Crop
                                         )
                                         val label = when {
-                                            index < FREE_SKIN_COUNT -> "Free"
                                             premium -> "Premium"
+                                            index < FREE_SKIN_COUNT -> "Free"
                                             unlocked -> "${access.remainingMs(itemSkin.id) / 3_600_000}h left"
                                             else -> (access.adsNeeded(itemSkin.id) - access.adsWatched(itemSkin.id)).let { if (it > 1) "🔒 Watch $it Ads" else "🔒 Watch Ad" }
                                         }

@@ -17,9 +17,9 @@ import com.android.billingclient.api.Purchase
 import com.android.billingclient.api.PurchasesUpdatedListener
 import com.android.billingclient.api.QueryProductDetailsParams
 import com.android.billingclient.api.QueryPurchasesParams
-import com.android.billingclient.api.acknowledgePurchase
 import com.android.billingclient.api.queryProductDetails
 import com.android.billingclient.api.queryPurchasesAsync
+import com.android.billingclient.api.acknowledgePurchase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -27,9 +27,6 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 const val MONTHLY_PRODUCT_ID = "premium_monthly"
-
-/** Owner account: always Premium for free (all skins, no ads). */
-val OWNER_EMAILS = setOf("makulafabre@gmail.com")
 
 /** Google Play purchases become entitlements only after the server verifies them. */
 class PlayBilling(
@@ -43,6 +40,7 @@ class PlayBilling(
     private var connecting = false
     private var processingPurchases = false
 
+    val verificationReady = mutableStateOf(false)
     val active = mutableStateOf(false)
     val expiresAt = mutableLongStateOf(0L)
     val price = mutableStateOf("$1.00 / month")
@@ -53,11 +51,6 @@ class PlayBilling(
         .setListener(this)
         .enablePendingPurchases(PendingPurchasesParams.newBuilder().enableOneTimeProducts().build())
         .build()
-
-    private fun isOwner(): Boolean {
-        val email = auth.session.value?.email?.trim()?.lowercase() ?: return false
-        return email in OWNER_EMAILS
-    }
 
     fun start() {
         restoreCachedAccess()
@@ -88,7 +81,7 @@ class PlayBilling(
         )).build()
         val result = client.queryProductDetails(params)
         product = result.productDetailsList?.firstOrNull()
-        val offer = product?.subscriptionOfferDetails?.firstOrNull()
+        val offer = product?.subscriptionOfferDetails?.firstOrNull { it.offerId == null && it.pricingPhases.pricingPhaseList.any { phase -> phase.billingPeriod == "P1M" } }
         val formatted = offer?.pricingPhases?.pricingPhaseList?.firstOrNull()?.formattedPrice
         if (formatted != null) price.value = "$formatted / month"
     }
@@ -96,13 +89,17 @@ class PlayBilling(
     private fun restoreCachedAccess() {
         val userId = auth.session.value?.userId
         val cachedExpiry = prefs.getLong("expiry", 0L)
-        expiresAt.value = if (userId != null && prefs.getString("user", null) == userId) cachedExpiry else 0L
-        active.value = isOwner() || expiresAt.value > System.currentTimeMillis()
+        expiresAt.value = if (userId != null && prefs.getString("user", null) == userId &&
+            System.currentTimeMillis() - prefs.getLong("verified_at", 0L) < 3_600_000)
+            minOf(cachedExpiry, prefs.getLong("verified_at", 0L) + 3_600_000) else 0L
+        active.value = expiresAt.value > System.currentTimeMillis()
+        PremiumAccess.update(active.value, expiresAt.value)
     }
 
     fun onSessionChanged() {
         restoreCachedAccess()
         notice.value = null
+        verificationReady.value = false
         scope.launch {
             refreshFromBackend()
             if (auth.session.value != null) {
@@ -116,10 +113,7 @@ class PlayBilling(
         if (auth.session.value == null) {
             active.value = false
             expiresAt.value = 0L
-            return
-        }
-        if (isOwner()) {
-            active.value = true
+            PremiumAccess.update(false, 0L)
             return
         }
         try {
@@ -132,13 +126,15 @@ class PlayBilling(
 
     private fun applyStatus(json: JSONObject) {
         val userId = auth.session.value?.userId ?: return
+        verificationReady.value = json.optBoolean("verificationConfigured")
         val expiryText = json.optString("expiresAt")
         val expiry = if (expiryText.isBlank() || expiryText == "null") 0L
-            else parseIsoMillis(expiryText)
+            else runCatching { java.time.Instant.parse(expiryText).toEpochMilli() }.getOrDefault(0L)
         val granted = json.optBoolean("active") && expiry > System.currentTimeMillis()
-        active.value = granted || isOwner()
+        active.value = granted
+        PremiumAccess.update(granted, minOf(expiry, System.currentTimeMillis() + 3_600_000))
         expiresAt.value = if (granted) expiry else 0L
-        prefs.edit().putString("user", userId).putLong("expiry", expiresAt.value).apply()
+        prefs.edit().putString("user", userId).putLong("expiry", expiresAt.value).putLong("verified_at", System.currentTimeMillis()).apply()
     }
 
     fun subscribe(activity: Activity) {
@@ -146,13 +142,12 @@ class PlayBilling(
             notice.value = "Sign in before subscribing."
             return
         }
-        if (isOwner()) {
-            active.value = true
-            notice.value = "Premium is free on this owner account."
+        if (!verificationReady.value) {
+            notice.value = "Payments are not ready yet. No charge will be made until Play verification is configured."
             return
         }
         val details = product
-        val offer = details?.subscriptionOfferDetails?.firstOrNull()
+        val offer = details?.subscriptionOfferDetails?.firstOrNull { it.offerId == null && it.pricingPhases.pricingPhaseList.any { phase -> phase.billingPeriod == "P1M" } }
         if (details == null || offer == null) {
             notice.value = "The $1 monthly plan is not available yet. Check Play Console setup or try again."
             scope.launch { connect(); if (client.isReady) loadProduct() }
@@ -228,5 +223,5 @@ class PlayBilling(
         activity.startActivity(Intent(Intent.ACTION_VIEW, uri))
     }
 
-    fun close() { client.endConnection() }
+    fun close() { client.endConnection(); scope.coroutineContext[kotlinx.coroutines.Job]?.cancel() }
 }

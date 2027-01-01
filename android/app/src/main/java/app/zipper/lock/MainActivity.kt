@@ -28,11 +28,11 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import androidx.lifecycle.lifecycleScope
-import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val lockRevision = mutableIntStateOf(0)
@@ -89,7 +89,7 @@ class MainActivity : ComponentActivity() {
                         onUnlocked = { unlockToPhone() },
                         onAuthenticate = { result -> authenticateBeforeUnzip(result) },
                         premium = billing.active.value,
-                        onOpenAccount = { showAccount.value = true },
+                        onOpenAccount = { openAccountSecurely() },
                         onModeChange = { mode ->
                             LockSettings.setMode(this@MainActivity, mode)
                             lockMode.value = mode
@@ -99,7 +99,7 @@ class MainActivity : ComponentActivity() {
                         },
                     )
                     // Ads live only inside the Skin Pack (banner at the top, native ads between skin rows).
-                    if (showAccount.value) AccountScreen(auth, billing) { showAccount.value = false }
+                    if (showAccount.value) AccountScreen(this@MainActivity, auth, billing) { showAccount.value = false }
                     crashReport.value?.let { report ->
                         AlertDialog(
                             onDismissRequest = { CrashLog.clear(this@MainActivity); crashReport.value = null },
@@ -267,8 +267,7 @@ class MainActivity : ComponentActivity() {
         val uri = intent?.data ?: return false
         if (uri.scheme != "zipperlock" || uri.host != "auth") return false
         intent.data = null
-        showAccount.value = true
-        lifecycleScope.launch { auth.handleAuthRedirect(uri) }
+        lifecycleScope.launch { auth.handleAuthRedirect(uri); openAccountSecurely() }
         return true
     }
 
@@ -310,16 +309,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onResume() {
-        super.onResume()
-        LockScreenService.clearWakeNotice(this)
-    }
-
-    override fun onDestroy() {
-        if (::billing.isInitialized) billing.close()
-        super.onDestroy()
-    }
-
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (::auth.isInitialized && handleAuthIntent(intent)) return
@@ -336,6 +325,36 @@ class MainActivity : ComponentActivity() {
         showOverLockScreen()
         applyLockWindowMode()
         goFullScreen()
+    }
+
+    /** Account details never appear over the phone's secure keyguard. */
+    private fun openAccountSecurely() {
+        val km = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
+        if (!km.isKeyguardLocked) { showAccount.value = true; return }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            try {
+                km.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
+                    override fun onDismissSucceeded() { showAccount.value = true }
+                    override fun onDismissError() { exitToPhoneLock() }
+                    override fun onDismissCancelled() { exitToPhoneLock() }
+                })
+            } catch (_: SecurityException) { exitToPhoneLock() }
+        } else exitToPhoneLock()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        LockScreenService.clearWakeNotice(this)
+        if ((getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked) showAccount.value = false
+        if (::billing.isInitialized) {
+            lifecycleScope.launch { billing.refreshFromBackend() }
+            billing.restorePurchases()
+        }
+    }
+
+    override fun onDestroy() {
+        if (::billing.isInitialized) billing.close()
+        super.onDestroy()
     }
 
     private fun goFullScreen() {

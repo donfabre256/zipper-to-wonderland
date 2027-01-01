@@ -30,8 +30,8 @@
 - [x] Add saved personal photo and video picking to Android’s skin pack with existing rewarded access.
 - [x] Play selected videos silently on looping fabric clipped to the moving zipper opening, pausing offscreen.
 - [x] Verify custom media persistence/access safeguards, compile the debug APK, and pass Android lint; phone testing remains blocked above.
-- [ ] Add native Google and email/password sign-in with display-name/avatar profiles.
-- [ ] Add a $1/month Google Play subscription that unlocks every skin while active.
-- [ ] Require two rewarded ads for personal photo/video 24-hour unlocks; subscribers skip those ads.
-- [ ] Add a persisted clean zipper setting that hides all clock and overlay wording while retaining accessible exits.
-- [ ] Verify the account/subscription backend, Android compilation, lint, and focused access-rule tests.
+- [ ] Verify native sign-in/profile forms on a phone; Google native client configuration and the `zipperlock://auth` email redirect allow-list still need setup.
+- [ ] Activate and test the $1/month Play subscription: waiting on the Play Console monthly product, skipped service-account secret, and publishing the verification endpoint.
+- [x] Add the gallery-only two-completed-ad rule and verified subscriber bypass; phone ad checks remain pending.
+- [x] Add the persisted Hide clock and text switch with accessible icon exits.
+- [ ] Complete final Android signing/lint and rerun the updated project tests. Native code compiled, but final checks were still running when credits ran out; unsigned live endpoint requests return 401.

@@ -16,7 +16,7 @@ it("bundles every remote skin cover, preview, puller, and tooth for offline load
 });
 
 it("includes the three original web skins before all 23 photo skins", () => {
-  const ids = [...skins.matchAll(/PhotoSkin\("([^"]+)"/g)].map((match) => match[1]);
+  const ids = [...skins.slice(0, skins.indexOf("val VIDEO_SKINS")).matchAll(/PhotoSkin\("([^"]+)"/g)].map((match) => match[1]);
   expect(ids.slice(0, 3)).toEqual(["cursed", "inferno", "clash"]);
   expect(ids).toHaveLength(26);
   expect(new Set(ids).size).toBe(26);
@@ -52,7 +52,7 @@ it("keeps only Cursed Clash free like the web without changing rewarded expiry",
 it("arms exactly one automatic zipper launch after each normal screen-off", () => {
   const service = readFileSync("android/app/src/main/java/app/zipper/lock/LockScreenService.kt", "utf8");
   expect(service).toMatch(/Intent\.ACTION_SCREEN_ON -> if \(consumeWake\(context\)\) launchZipper\(context\)/);
-  expect(service).toMatch(/else \{\s*\/\/ Prepare artwork[^\n]*\s*armForNextWake\(context\)/);
+  expect(service).toContain("armForNextWake(context)\n                        launchZipper(context, screenOff = true)");
   expect(service).toContain("putBoolean(ARMED, false).commit()");
 });
 
@@ -68,6 +68,7 @@ it("releases automatic relocking on every Android exit path", () => {
   expect(activity).toMatch(/onDismissError\(\) \{ exitToPhoneLock\(\) \}/);
   expect(activity).toMatch(/onDismissCancelled\(\) \{ exitToPhoneLock\(\) \}/);
   expect(activity).toMatch(/private fun goHome\(\) \{\s*openingPhone = false\s*verifiedForCycle = false\s*LockScreenService\.releaseUntilNextScreenOff\(this\)/);
-  expect(activity).toMatch(/override fun onBackPressed\(\) \{\s*\/\/ Safety exit[^\n]*\s*openingPhone = false\s*verifiedForCycle = false\s*LockScreenService\.releaseUntilNextScreenOff\(this\)/);
+  expect(activity).toMatch(/private fun backToPhone\(\) \{\s*openingPhone = false\s*verifiedForCycle = false\s*LockScreenService\.releaseUntilNextScreenOff\(this\)/);
+  expect(activity).toContain("onBackPressedDispatcher.addCallback(this) { backToPhone() }");
   expect(activity).not.toContain("tries++ > 200");
 });

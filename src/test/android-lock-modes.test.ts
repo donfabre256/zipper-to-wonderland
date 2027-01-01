@@ -22,7 +22,7 @@ it("keeps the always-on zipper screen awake and clears that flag in other modes"
 });
 
 it("requires phone authentication on the first verify-first touch and opens directly after verification", () => {
-  expect(zipper).toMatch(/if \(mode == LockMode\.VERIFY_BEFORE_UNZIP && !verified\) \{\s*down\.consume\(\)\s*onAuthenticate \{ verified = it \}/);
+  expect(zipper).toMatch(/if \(mode == LockMode\.VERIFY_BEFORE_UNZIP && !verified && testSkin == null\) \{\s*down\.consume\(\)\s*onAuthenticate \{ verified = it \}/);
   expect(activity).toMatch(/private fun authenticateBeforeUnzip[\s\S]*?km\.requestDismissKeyguard/);
   expect(activity).toMatch(/if \(lockMode\.value == LockMode\.VERIFY_BEFORE_UNZIP && verifiedForCycle\) \{\s*goHome\(\)/);
 });
