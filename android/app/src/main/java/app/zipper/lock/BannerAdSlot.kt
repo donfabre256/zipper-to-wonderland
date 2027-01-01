@@ -1,5 +1,3 @@
-
-
 package app.zipper.lock
 
 import android.app.Activity
@@ -43,7 +41,8 @@ import com.unity3d.services.banners.BannerView
 import com.unity3d.services.banners.UnityBannerSize
 
 /*
- * Banner order (every banner spot):  1. Unity  ->  2. Start.io  ->  3. AdMob
+ * Banner order (top of the Skin Pack only):  1. Unity  ->  2. Start.io  ->  3. AdMob
+ * The spots between skins use AdMob native ads (NativeAdCard.kt), not banners.
  * Each network is only asked when the one before it has no banner.
  */
 
@@ -339,54 +338,6 @@ private object StartIoBanners {
     fun release(activity: Activity) = bannerMain.post { spots.values.forEach { if (it.owner === activity) it.drop() } }
 }
 
-/** AdMob backup banners for the spots between skins (the top spot uses the one preloaded in AdCache). */
-private object AdMobSpotBanners {
-    private val views = HashMap<String, AdView>()
-    private val loaded = HashSet<String>()
-    val version = mutableIntStateOf(0)
-
-    /** Spots whose banner left the screen; they get a fresh ad the next time they show. */
-    private val detached = HashSet<String>()
-
-    fun request(context: Context, key: String) {
-        if (key in detached && views[key]?.isAttachedToWindow != true) {
-            detached -= key
-            loaded -= key
-            views.remove(key)?.let { (it.parent as? ViewGroup)?.removeView(it); it.destroy() }
-            version.intValue += 1
-        }
-        if (views.containsKey(key)) return
-        val unit = if (ADMOB_TEST_MODE) ADMOB_TEST_BANNER_UNIT_ID else ADMOB_PRODUCTION_BANNER_UNIT_ID
-        if (unit.isBlank()) return
-        val view = AdView(context.applicationContext)
-        view.adUnitId = unit
-        view.setAdSize(AdSize.BANNER) // 320x50, same size as the Unity banner
-        view.adListener = object : AdListener() {
-            override fun onAdLoaded() { loaded += key; version.intValue += 1 }
-            override fun onAdFailedToLoad(error: LoadAdError) {
-                Log.e(ADMOB_BANNER_TAG, "AdMob banner ($key) failed: ${error.code} ${error.message}")
-                if (key !in loaded) {
-                    views.remove(key)
-                    view.destroy()
-                }
-            }
-        }
-        view.addOnAttachStateChangeListener(object : android.view.View.OnAttachStateChangeListener {
-            override fun onViewAttachedToWindow(v: android.view.View) { detached -= key }
-            override fun onViewDetachedFromWindow(v: android.view.View) { if (views[key] === view) detached += key }
-        })
-        views[key] = view
-        view.loadAd(AdRequest.Builder().build())
-    }
-
-    fun loadedView(key: String): AdView? {
-        if (key !in loaded) return null
-        val v = views[key] ?: return null
-        (v.parent as? ViewGroup)?.removeView(v)
-        return v
-    }
-}
-
 private fun Context.findActivity(): Activity? {
     var c: Context? = this
     while (c is ContextWrapper) {
@@ -490,21 +441,3 @@ private fun BannerAdSlotInner(modifier: Modifier) {
             .clip(RoundedCornerShape(12.dp)).background(Color(0xFF1A1A24)),
     )
 }
-
-/**
- * Banner for a spot between the skins (this replaced the native ads there).
- * Unity banner first, then Start.io, then AdMob; nothing if none of them has an ad.
- */
-@Composable
-fun GridBannerAd(spotKey: String, modifier: Modifier = Modifier) {
-    val context = LocalContext.current
-    LaunchedEffect(Unit) { AdCache.start(context) }
-    if (UnityBannerOrWait(spotKey, modifier)) return
-    if (StartIoBannerOrWait(spotKey, modifier)) return
-
-    LaunchedEffect(spotKey) { AdMobSpotBanners.request(context, spotKey) }
-    val version = AdMobSpotBanners.version.intValue
-    val view = remember(spotKey, version) { AdMobSpotBanners.loadedView(spotKey) } ?: return
-    BannerStrip(modifier, view)
-}
-

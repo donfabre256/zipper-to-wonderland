@@ -593,15 +593,16 @@ fun ZipperScreen(
                             }
                             (if (videoSection) VIDEO_SKINS else PHOTO_SKINS).forEachIndexed { position, itemSkin ->
                                 val index = skinAccessIndex(itemSkin)
-                                // One banner ad after every 2 full rows (6 skins), so rows are never split.
+                                // One AdMob native ad after every 2 full rows (6 skins), so rows are never split.
+                                // Banners are only at the top of the Skin Pack.
                                 if (!premium && position > 0 && position % 6 == 0) item(
                                     key = "ad-${if (videoSection) "v" else "p"}-$position",
                                     span = { GridItemSpan(maxLineSpan) },
                                 ) {
-                                    GridBannerAd(
-                                        "grid-${if (videoSection) "v" else "p"}-$position",
+                                    NativeAdCard(
                                         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                                            .border(1.dp, Color.White.copy(0.2f), RoundedCornerShape(14.dp))
+                                            .border(1.dp, Color.White.copy(0.2f), RoundedCornerShape(14.dp)),
+                                        slotKey = "grid-${if (videoSection) "v" else "p"}-$position",
                                     )
                                 }
                                 item(key = itemSkin.id) {

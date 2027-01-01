@@ -25,11 +25,13 @@ internal const val ADMOB_TEST_NATIVE_UNIT_ID = "ca-app-pub-3940256099942544/2247
  * when the app opens, so it appears immediately. Shows nothing until an ad is ready.
  */
 @Composable
-fun NativeAdCard(modifier: Modifier = Modifier) {
+fun NativeAdCard(modifier: Modifier = Modifier, slotKey: String? = null) {
     val context = LocalContext.current
     LaunchedEffect(Unit) { AdCache.start(context) }
     // Each ad slot keeps its own ad, so scrolling away and back doesn't reload it.
-    val slot = currentCompositeKeyHash
+    // A named slot (the spots between skins) keeps the same ad even after the grid recycles it.
+    val autoSlot = currentCompositeKeyHash
+    val slot = slotKey?.hashCode() ?: autoSlot
     val version = AdCache.nativeVersion.intValue
     val current = remember(slot, version) { AdCache.nativeFor(slot) }
 
