@@ -27,7 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Hidden developer options (tap the SETTINGS title 7 times in a row).
+ * Hidden developer options (tap the SETTINGS title 5 times in a row).
  * Saved on this phone only, so turning on test ads here never affects other users.
  * Ad networks read the test setting when they start, so the app restarts to apply a change.
  */
@@ -70,7 +70,7 @@ object DevOptions {
 
 /**
  * Counts taps: the "Settings" button counts as the first tap, then keep tapping the SETTINGS title.
- * The 7th tap in a row (each under 2 s apart) opens the menu. From the 3rd tap a message shows how
+ * The 5th tap in a row (each under 2 s apart) opens the menu. From the 2nd tap a message shows how
  * many taps are left, like Android's own "You are 3 steps away from being a developer".
  */
 class SecretTapCounter {
@@ -87,13 +87,13 @@ class SecretTapCounter {
             toast = Toast.makeText(context, "Developer options", Toast.LENGTH_SHORT).also { it.show() }
             return true
         }
-        if (count >= 3) {
+        if (count >= 2) {
             val left = TAPS - count
             toast = Toast.makeText(context, "$left more tap${if (left == 1) "" else "s"} for Developer options", Toast.LENGTH_SHORT).also { it.show() }
         }
         return false
     }
-    private companion object { const val TAPS = 7 }
+    private companion object { const val TAPS = 5 }
 }
 
 @Composable

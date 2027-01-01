@@ -65,10 +65,19 @@ class LockScreenService : Service() {
         fun canOpenDirectly(context: Context): Boolean =
             Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || Settings.canDrawOverlays(context)
 
+        /**
+         * Android 13+: open without the app-icon launch screen (plain colour only). The icon launch
+         * screen is kept for when the person taps the app icon themselves.
+         */
+        fun noIconOptions(): android.os.Bundle? =
+            if (Build.VERSION.SDK_INT >= 33) android.app.ActivityOptions.makeBasic()
+                .setSplashScreenStyle(android.window.SplashScreen.SPLASH_SCREEN_STYLE_SOLID_COLOR).toBundle()
+            else null
+
         private fun launchZipper(context: Context, screenOff: Boolean = false) {
             if (canOpenDirectly(context)) {
                 try {
-                    context.startActivity(zipperIntent(context, screenOff))
+                    context.startActivity(zipperIntent(context, screenOff), noIconOptions())
                     return
                 } catch (_: Exception) { }
             }
@@ -107,7 +116,7 @@ class LockScreenService : Service() {
                 nm.cancel(WAKE_NOTICE_ID)
                 val open = PendingIntent.getActivity(
                     context, 13, zipperIntent(context, screenOff),
-                    PendingIntent.FLAG_CANCEL_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                    PendingIntent.FLAG_CANCEL_CURRENT or PendingIntent.FLAG_IMMUTABLE, noIconOptions(),
                 )
                 @Suppress("DEPRECATION")
                 val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(context, WAKE_CHANNEL)
@@ -138,18 +147,17 @@ class LockScreenService : Service() {
 
         /**
          * Shows the full-screen charging animation on its own, above the zipper and above any app.
-         * Short delay so it lands on top of the zipper that opens at the same power press.
+         * Opened straight after the zipper (same moment), so the charging animation is what you see,
+         * not the zipper teeth. The zipper only appears after the animation closes.
          */
-        fun showCharging(context: Context, delayMs: Long = 450L) {
+        fun showCharging(context: Context) {
             if (!ChargingActivity.enabled(context)) return
             val app = context.applicationContext
-            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-                if (!isCharging(app)) return@postDelayed
-                if (canOpenDirectly(app)) {
-                    try { app.startActivity(ChargingActivity.intent(app)); return@postDelayed } catch (_: Exception) { }
-                }
-                showChargingNotice(app)
-            }, delayMs)
+            if (!isCharging(app)) return
+            if (canOpenDirectly(app)) {
+                try { app.startActivity(ChargingActivity.intent(app), noIconOptions()); return } catch (_: Exception) { }
+            }
+            showChargingNotice(app)
         }
 
         /** Phones without "Display over other apps" (Android Go): open it through a full-screen notification. */
@@ -160,7 +168,7 @@ class LockScreenService : Service() {
                 nm.cancel(ChargingActivity.NOTICE_ID)
                 val open = PendingIntent.getActivity(
                     context, 14, ChargingActivity.intent(context),
-                    PendingIntent.FLAG_CANCEL_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                    PendingIntent.FLAG_CANCEL_CURRENT or PendingIntent.FLAG_IMMUTABLE, noIconOptions(),
                 )
                 @Suppress("DEPRECATION")
                 val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(context, WAKE_CHANNEL)
@@ -189,17 +197,25 @@ class LockScreenService : Service() {
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            // Charging animation: plugging in (in any app, screen on) or pressing power while charging.
-            when (intent.action) {
-                Intent.ACTION_POWER_CONNECTED -> {
-                    val pm = context.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
-                    if (pm.isInteractive) showCharging(context, delayMs = 150L)
-                    return
-                }
-                Intent.ACTION_SCREEN_ON -> showCharging(context)
+            // Charging animation: plugging in (in any app) or pressing power while charging.
+            if (intent.action == Intent.ACTION_POWER_CONNECTED) {
+                // Android reports "charging" a moment after the plug-in broadcast.
+                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ showCharging(context) }, 150L)
+                return
             }
             // "Wallpaper only": the skin is just the phone wallpaper, so never show the zipper lock.
-            if (!SkinUsage.get(context).usesZipper) { releaseUntilNextScreenOff(context); return }
+            if (!SkinUsage.get(context).usesZipper) {
+                releaseUntilNextScreenOff(context)
+                if (intent.action == Intent.ACTION_SCREEN_ON) showCharging(context)
+                return
+            }
+            // Zipper first, charging animation straight after it, so the animation is on top.
+            try { handleZipper(context, intent) } finally {
+                if (intent.action == Intent.ACTION_SCREEN_ON) showCharging(context)
+            }
+        }
+
+        private fun handleZipper(context: Context, intent: Intent) {
             when (intent.action) {
                 Intent.ACTION_SCREEN_OFF -> {
                     SkinImageCache.preloadSelected(context)
@@ -213,6 +229,9 @@ class LockScreenService : Service() {
                         // power press already shows it. The screen-on launch stays as a backup.
                         armForNextWake(context)
                         launchZipper(context, screenOff = true)
+                        // While charging, the charging animation waits on top of the zipper, so the
+                        // next power press shows the animation first, never the zipper teeth.
+                        showCharging(context)
                     }
                 }
                 Intent.ACTION_SCREEN_ON -> if (consumeWake(context)) launchZipper(context)

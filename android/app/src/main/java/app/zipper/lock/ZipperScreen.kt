@@ -712,7 +712,7 @@ fun ZipperScreen(
                 title = {
                     Text(
                         "SETTINGS", fontWeight = FontWeight.ExtraBold, letterSpacing = 3.sp, color = NeonBlue,
-                        // Tap 7 times in a row: hidden Developer options.
+                        // Tap 5 times in a row: hidden Developer options.
                         modifier = Modifier.fillMaxWidth().clickable(
                             interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                             indication = null,

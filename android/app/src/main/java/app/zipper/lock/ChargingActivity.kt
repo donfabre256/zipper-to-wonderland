@@ -119,7 +119,13 @@ class ChargingActivity : ComponentActivity() {
         // "Until tapped" (0) keeps it on until you tap it or pull out the charger.
         val seconds = remember(opened) { ChargeSettings.seconds(this@ChargingActivity) }
         LaunchedEffect(opened, seconds) {
-            if (seconds > 0) { delay(seconds * 1_000L); onClose() }
+            if (seconds > 0) {
+                // Opened while the screen is off (ready for the next power press): start counting
+                // only once the screen is on, so it is still there when the person looks.
+                val pm = getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+                while (!pm.isInteractive) delay(200)
+                delay(seconds * 1_000L); onClose()
+            }
         }
         // Charger pulled out: nothing to show any more (the preview plays without a charger).
         LaunchedEffect(battery.charging, preview) {
