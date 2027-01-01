@@ -48,3 +48,4 @@ val VIDEO_SKINS = listOf(
     PhotoSkin("video-fire-eyes", "Fire Eyes", "res:video_fire_eyes_cover", "res:video_fire_eyes_preview", "res:bolt_pull", "res:bolt_tooth", classic = true, video = "raw:video_fire_eyes"),
     PhotoSkin("video-moon-beach", "Moon Beach", "res:video_moon_beach_cover", "res:video_moon_beach_preview", "res:bolt_pull", "res:bolt_tooth", classic = true, video = "raw:video_moon_beach"),
     PhotoSkin("video-fire-flow", "Fire Flow", "res:video_fire_flow_cover", "res:video_fire_flow_preview", "res:bolt_pull", "res:bolt_tooth", classic = true, video = "raw:video_fire_flow"),
+)
