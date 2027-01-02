@@ -36,10 +36,7 @@ fun NativeAdCard(modifier: Modifier = Modifier, slotKey: String? = null) {
     val current = remember(slot, version) { AdCache.nativeFor(slot) }
 
     if (current == null) {
-        // Debug APKs show why the ad is missing so it can be fixed; release builds show nothing.
-        val reason = AdCache.lastNativeError.value
-        if (BuildConfig.DEBUG && reason != null) Text(reason, fontSize = 10.sp, color = androidx.compose.ui.graphics.Color.White,
-            modifier = modifier.background(androidx.compose.ui.graphics.Color(0x99000000)).padding(4.dp))
+        // No ad: the slot stays empty. Why it failed goes only to the developer log.
         return
     }
     AndroidView(

@@ -220,7 +220,7 @@ private fun presentRewarded(
             Log.e(ADMOB_ADS_TAG, "Rewarded ad failed to show: ${error.message}")
             activity.runOnUiThread {
                 onLoading(false)
-                onFail("Ad could not play: ${error.message}")
+                onFail("No ad available right now. Try again in a minute.")
             }
             AdCache.topUp()
         }

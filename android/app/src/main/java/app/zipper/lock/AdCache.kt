@@ -54,6 +54,28 @@ object AdCache {
     /** Last AdMob banner answer, shown under the banner while BANNER_DEBUG is on. */
     val bannerStatus = mutableStateOf("AdMob: not asked yet")
 
+    /** When the phone last got internet (after waking up, Wi-Fi often takes a few seconds). */
+    @Volatile var onlineAt = 0L
+        private set
+    /** Bumps each time internet comes back, so empty ad spots ask again right away. */
+    val onlineVersion = mutableIntStateOf(0)
+
+    private fun watchNetwork(context: Context) {
+        try {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager ?: return
+            cm.registerDefaultNetworkCallback(object : android.net.ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: android.net.Network) {
+                    main.post {
+                        onlineAt = SystemClock.elapsedRealtime()
+                        onlineVersion.intValue += 1
+                        // Ads that failed while the phone was offline load now instead of waiting 30 s.
+                        fillNative(); loadRewarded(); loadBanner()
+                    }
+                }
+            })
+        } catch (e: Throwable) { Log.e(TAG, "network watch", e) }
+    }
+
     /** Safe to call many times; only the first call starts the SDK. */
     fun start(context: Context) {
         DevOptions.load(context) // test-ads switch from hidden Developer options
@@ -62,6 +84,7 @@ object AdCache {
         app = appContext
         // Google recommends starting the SDK off the main thread so the app opens without delay.
         Thread { try { MobileAds.initialize(appContext) {} } catch (e: Throwable) { Log.e(TAG, "init", e) } }.start()
+        watchNetwork(appContext)
         topUp()
     }
 

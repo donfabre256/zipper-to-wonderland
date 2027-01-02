@@ -104,7 +104,8 @@ private class UnityBannerSpot(val key: String) {
         if (view != null && detached) drop()
         if (view != null && (state.intValue == 1 || state.intValue == 3)) return@post
         if (busy) return@post
-        if (state.intValue == 2 && SystemClock.elapsedRealtime() - failedAt < RETRY_AFTER_FAIL_MS) return@post
+        // Failed while offline (e.g. just after the screen woke up)? Try again once internet is back.
+        if (state.intValue == 2 && failedAt > AdCache.onlineAt && SystemClock.elapsedRealtime() - failedAt < RETRY_AFTER_FAIL_MS) return@post
         state.intValue = 0
         busy = true
         owner = activity
@@ -257,7 +258,8 @@ private class StartIoBannerSpot(val key: String) {
         // Came back on screen after leaving it: show a fresh banner instead of a blank one.
         if (view != null && detached) drop()
         if (view != null && (state.intValue == 1 || state.intValue == 3)) return@post
-        if (state.intValue == 2 && SystemClock.elapsedRealtime() - failedAt < RETRY_AFTER_FAIL_MS) return@post
+        // Failed while offline (e.g. just after the screen woke up)? Try again once internet is back.
+        if (state.intValue == 2 && failedAt > AdCache.onlineAt && SystemClock.elapsedRealtime() - failedAt < RETRY_AFTER_FAIL_MS) return@post
         if (!StartIo.start(activity)) { fail("not set up"); return@post }
         try {
             owner = activity
@@ -367,7 +369,7 @@ private fun UnityBannerOrWait(spotKey: String, modifier: Modifier): Boolean {
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() } ?: return false
     val spot = remember(spotKey) { UnityBanners.spot(spotKey) }
-    DisposableEffect(activity, spotKey) {
+    DisposableEffect(activity, spotKey, AdCache.onlineVersion.intValue) {
         spot.request(activity)
         onDispose { if (activity.isFinishing || activity.isDestroyed) UnityBanners.release(activity) }
     }
@@ -391,7 +393,7 @@ private fun StartIoBannerOrWait(spotKey: String, modifier: Modifier): Boolean {
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() } ?: return false
     val spot = remember(spotKey) { StartIoBanners.spot(spotKey) }
-    DisposableEffect(activity, spotKey) {
+    DisposableEffect(activity, spotKey, AdCache.onlineVersion.intValue) {
         spot.request(activity)
         onDispose { if (activity.isFinishing || activity.isDestroyed) StartIoBanners.release(activity) }
     }

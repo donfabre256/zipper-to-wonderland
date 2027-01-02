@@ -30,6 +30,12 @@ android {
         }
     }
 
+    // The downloadable APK is a debug build; turning off debugging stops other apps and
+    // computers from attaching to it or reading its private files (sign-in, unlocks).
+    buildTypes {
+        debug { debuggable false }
+    }
+
     buildFeatures {
         compose true
         buildConfig true
