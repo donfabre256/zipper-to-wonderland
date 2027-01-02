@@ -45,6 +45,9 @@ class MainActivity : ComponentActivity() {
     private lateinit var billing: PlayBilling
     private val showAccount = mutableStateOf(false)
     private val crashReport = mutableStateOf<String?>(null)
+    private val showWelcome = mutableStateOf(false)
+    private val welcomePermissionsDone = mutableStateOf(false)
+    private var welcomeAsked = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -68,8 +71,16 @@ class MainActivity : ComponentActivity() {
         // Phone Back button / gesture. Open panels in ZipperScreen handle Back first.
         onBackPressedDispatcher.addCallback(this) { backToPhone() }
 
-        if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 1)
-        askForLockPermissions()
+        // First open: the welcome screen comes first, and its button asks for the permissions.
+        // Never shown on the lock screen, only when the phone is unlocked.
+        val locked = (getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked
+        showWelcome.value = !Welcome.seen(this) && !locked
+        if (showWelcome.value) {
+            welcomePermissionsDone.value = lockPermissionsGranted()
+        } else {
+            if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 1)
+            askForLockPermissions()
+        }
 
         auth = CloudAuth(this)
         billing = PlayBilling(this, auth)
@@ -99,6 +110,17 @@ class MainActivity : ComponentActivity() {
                         },
                     )
                     // Ads live only inside the Skin Pack (banner at the top, native ads between skin rows).
+                    if (showWelcome.value) WelcomeScreen(
+                        permissionsDone = welcomePermissionsDone.value,
+                        onAllow = {
+                            welcomeAsked = true
+                            if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 1)
+                            askForLockPermissions()
+                            // Phones that open no settings screen (already allowed, or none needed) go straight to Start.
+                            welcomePermissionsDone.value = lockPermissionsGranted() || Build.VERSION.SDK_INT < Build.VERSION_CODES.M
+                        },
+                        onStart = { Welcome.markSeen(this@MainActivity); showWelcome.value = false },
+                    )
                     if (showAccount.value) AccountScreen(this@MainActivity, auth, billing) { showAccount.value = false }
                     crashReport.value?.let { report ->
                         AlertDialog(
@@ -276,6 +298,9 @@ class MainActivity : ComponentActivity() {
      * Android Go phones (e.g. ZTE Blade A36) have that switched off for good ("Feature not available"),
      * so skip that dead-end screen and make sure full-screen notifications are allowed instead.
      */
+    private fun lockPermissionsGranted(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this)
+
     private fun askForLockPermissions() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this)) return
         val lowRamPhone = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
@@ -345,6 +370,8 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         LockScreenService.clearWakeNotice(this)
+        // Back from the permission screens: the welcome screen now says "You're all set".
+        if (showWelcome.value) welcomePermissionsDone.value = welcomeAsked || lockPermissionsGranted()
         if ((getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked) showAccount.value = false
         if (::billing.isInitialized) {
             lifecycleScope.launch { billing.refreshFromBackend() }
