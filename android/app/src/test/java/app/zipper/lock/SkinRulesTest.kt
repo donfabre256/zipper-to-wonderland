@@ -11,6 +11,11 @@ class SkinRulesTest {
             assertTrue(rewardCompletesUnlock(id, 2))
         }
     }
+    @Test fun videoSkinsNeedTwoCompletedAds() {
+        assertEquals(2, requiredSkinRewards("video-blue-samurai"))
+        assertFalse(rewardCompletesUnlock("video-blue-samurai", 1))
+        assertTrue(rewardCompletesUnlock("video-blue-samurai", 2))
+    }
     @Test fun builtInRewardedSkinsNeedOneAd() {
         assertEquals(1, requiredSkinRewards("inferno"))
         assertFalse(rewardCompletesUnlock("inferno", 0))
