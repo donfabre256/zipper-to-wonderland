@@ -1,7 +1,8 @@
 package app.zipper.lock
 
-/** Gallery skins need two completed ads; every other rewarded skin needs one. */
-fun requiredSkinRewards(id: String): Int = if (id == "custom-photo" || id == "custom-video") 2 else 1
+/** Gallery skins and built-in video skins need two completed ads; photo skins need one. */
+fun requiredSkinRewards(id: String): Int =
+    if (id == "custom-photo" || id == "custom-video" || id.startsWith("video-")) 2 else 1
 fun rewardCompletesUnlock(id: String, completed: Int): Boolean = completed >= requiredSkinRewards(id)
 fun validPremiumExpiry(active: Boolean, expiresAt: Long, now: Long): Boolean = active && expiresAt > now
 
