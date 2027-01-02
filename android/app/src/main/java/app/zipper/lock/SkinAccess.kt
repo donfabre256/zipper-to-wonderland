@@ -6,7 +6,7 @@ const val FREE_SKIN_COUNT = 1
 const val UNLOCK_DURATION_MS = 24L * 60 * 60 * 1000
 const val CUSTOM_SKIN_ADS = 2
 
-/** First skin free, others unlocked 24h per rewarded ad. Only gallery photo/video skins need two ads. Premium unlocks all. */
+/** First skin free, others unlocked 24h per rewarded ad. Gallery skins and video skins need two ads. Premium unlocks all. */
 class SkinAccess(context: Context) {
     private val prefs = context.getSharedPreferences("skin_access", Context.MODE_PRIVATE)
     var premium = false
@@ -16,10 +16,7 @@ class SkinAccess(context: Context) {
     fun grant(id: String, now: Long = System.currentTimeMillis()) {
         prefs.edit().putLong(id, now + UNLOCK_DURATION_MS).putInt("ads_$id", 0).apply()
     }
-    fun adsNeeded(id: String) = when {
-        id == "custom-photo" || id == "custom-video" -> CUSTOM_SKIN_ADS
-        else -> 1
-    }
+    fun adsNeeded(id: String) = requiredSkinRewards(id)
     fun adsWatched(id: String) = prefs.getInt("ads_$id", 0)
     /** Records one finished ad; returns true when the skin is now unlocked. */
     fun recordAd(id: String): Boolean {
