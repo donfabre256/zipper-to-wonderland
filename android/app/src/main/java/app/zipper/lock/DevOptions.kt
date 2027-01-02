@@ -11,6 +11,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -27,7 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Hidden developer options (tap the SETTINGS title 5 times in a row).
+ * Hidden developer options (tap the SETTINGS title 5 times in a row, then enter the password).
  * Saved on this phone only, so turning on test ads here never affects other users.
  * Ad networks read the test setting when they start, so the app restarts to apply a change.
  */
@@ -84,8 +88,7 @@ class SecretTapCounter {
         toast?.cancel()
         if (count >= TAPS) {
             count = 0
-            toast = Toast.makeText(context, "Developer options", Toast.LENGTH_SHORT).also { it.show() }
-            return true
+                        return true
         }
         if (count >= 2) {
             val left = TAPS - count
@@ -96,8 +99,83 @@ class SecretTapCounter {
     private companion object { const val TAPS = 5 }
 }
 
+/**
+ * Password check for Developer options. Only a salted SHA-256 hash is in the app, never the password,
+ * so it cannot be read out of the APK. After 5 wrong tries the check is blocked for 60 s.
+ */
+object DevPassword {
+    private const val SALT = "9c4093e9c8d9a60b1c4c195320fc956c"
+    private const val HASH = "ce2b2c7d17870f592a3974ef6faf78bd1d1ed5c7f0ee6bfbb289da873bcf94b2"
+    private var wrong = 0
+    private var blockedUntil = 0L
+
+    fun blockedSeconds(): Long {
+        val left = blockedUntil - android.os.SystemClock.elapsedRealtime()
+        return if (left > 0) (left + 999) / 1000 else 0
+    }
+
+    fun check(input: String): Boolean {
+        if (blockedSeconds() > 0) return false
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest((SALT + input).toByteArray(Charsets.UTF_8))
+        val ok = java.security.MessageDigest.isEqual(digest, hexToBytes(HASH))
+        if (ok) wrong = 0 else if (++wrong >= 5) {
+            wrong = 0
+            blockedUntil = android.os.SystemClock.elapsedRealtime() + 60_000L
+        }
+        return ok
+    }
+
+    private fun hexToBytes(hex: String) = ByteArray(hex.length / 2) { hex.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
+}
+
+/** Asks for the password every time, then shows Developer options. */
 @Composable
 fun DevOptionsDialog(onClose: () -> Unit) {
+    var unlocked by remember { mutableStateOf(false) }
+    if (unlocked) DevOptionsPanel(onClose) else DevPasswordDialog(onClose) { unlocked = true }
+}
+
+@Composable
+private fun DevPasswordDialog(onClose: () -> Unit, onUnlock: () -> Unit) {
+    var input by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    fun submit() {
+        val wait = DevPassword.blockedSeconds()
+        when {
+            wait > 0 -> error = "Too many tries. Wait $wait s."
+            DevPassword.check(input) -> onUnlock()
+            else -> {
+                input = ""
+                val w = DevPassword.blockedSeconds()
+                error = if (w > 0) "Too many tries. Wait $w s." else "Wrong password"
+            }
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Developer options") },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = { input = it; error = null },
+                    label = { Text("Password") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    isError = error != null,
+                )
+                error?.let { Text(it, fontSize = 12.sp, color = Color(0xFFE53935)) }
+            }
+        },
+        confirmButton = { TextButton({ submit() }) { Text("Unlock") } },
+        dismissButton = { TextButton(onClose) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun DevOptionsPanel(onClose: () -> Unit) {
     val context = LocalContext.current
     var testAds by remember { mutableStateOf(DevOptions.testAds) }
     var bannerStatus by remember { mutableStateOf(DevOptions.bannerStatus) }
